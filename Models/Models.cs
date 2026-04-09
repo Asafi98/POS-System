@@ -1,0 +1,443 @@
+namespace HusnaPOS.Models;
+
+// ─────────────────────────────────────────
+//  LOOKUP / REFERENCE MODELS
+// ─────────────────────────────────────────
+
+public class Category
+{
+    public int CatId { get; set; }
+    public string CatName { get; set; } = "";
+    public string? CatDescription { get; set; }
+    public bool IsActive { get; set; } = true;
+}
+
+public class ExpenseType
+{
+    public int ExpenseTypeId { get; set; }
+    public string TypeName { get; set; } = "";
+    public string? TypeDescription { get; set; }
+    public bool IsActive { get; set; } = true;
+}
+
+public class PaymentTypeModel
+{
+    public int PaymentTypeId { get; set; }
+    public string TypeName { get; set; } = "";
+}
+
+public class Outlet
+{
+    public int OutletId { get; set; }
+    public string OutletName { get; set; } = "";
+    public string? OutletAddress { get; set; }
+    public string? OutletPhone { get; set; }
+    public bool IsActive { get; set; } = true;
+}
+
+public class UserRole
+{
+    public int RoleId { get; set; }
+    public string RoleName { get; set; } = "";
+}
+
+// ─────────────────────────────────────────
+//  CORE ENTITY MODELS
+// ─────────────────────────────────────────
+
+public class Customer
+{
+    public int CustomerId { get; set; }
+    public string CustomerName { get; set; } = "";
+    public string CustomerPhone { get; set; } = "";
+    public string? CustomerAddress { get; set; }
+    public string? CustomerEmail { get; set; }
+    public string? CustomerNotes { get; set; }
+    public bool IsActive { get; set; } = true;
+    public DateTime CreatedAt { get; set; }
+}
+
+public class Vendor
+{
+    public int VendorId { get; set; }
+    public string VendorName { get; set; } = "";
+    public string? VendorPhone { get; set; }
+    public string? VendorAddress { get; set; }
+    public string? VendorLocation { get; set; }
+    public string? VendorEmail { get; set; }
+    public string? VendorCategory { get; set; }
+    public decimal TotalAmountDue { get; set; }
+    public decimal TotalAmountPaid { get; set; }
+    public decimal Balance { get; set; }
+    public DateTime? LastPaymentDate { get; set; }
+    public bool IsActive { get; set; } = true;
+}
+
+public class VendorPayment
+{
+    public int PaymentId { get; set; }
+    public int VendorId { get; set; }
+    public string VendorName { get; set; } = "";
+    public decimal AmountPaid { get; set; }
+    public DateTime PaymentDate { get; set; } = DateTime.Today;
+    public string? PaymentMethod { get; set; }
+    public string? PaymentNotes { get; set; }
+    public string? RecordedBy { get; set; }
+}
+
+public class Product
+{
+    public int ProId { get; set; }
+    public string ProName { get; set; } = "";
+    public decimal ProPrice { get; set; }
+    public decimal ProCost { get; set; }
+    public string ProCat { get; set; } = "";
+    public int? CatId { get; set; }
+    public string? ProBarcode { get; set; }
+    public string? ProDescription { get; set; }
+    public decimal ProfitMargin { get; set; }
+    public bool IsActive { get; set; } = true;
+}
+
+public class Stock
+{
+    public int StockId { get; set; }
+    public int ProId { get; set; }
+    public string ProductName { get; set; } = "";
+    public string? ProBarcode { get; set; }
+    public string? Category { get; set; }
+    public string? OutletName { get; set; }
+    public int OutletId { get; set; }
+    public int QuantityIn { get; set; }
+    public int QuantitySold { get; set; }
+    public int QuantityCurrent { get; set; }
+    public int ReorderLevel { get; set; }
+    public DateTime LastUpdated { get; set; }
+}
+
+// ─────────────────────────────────────────
+//  TRANSACTION MODELS
+// ─────────────────────────────────────────
+
+public class CartItem
+{
+    public int? ProId { get; set; }
+    public string Name { get; set; } = "";
+    public decimal Price { get; set; }
+    public decimal Cost { get; set; }
+    public int Quantity { get; set; } = 1;
+    public string? Notes { get; set; }
+    public decimal Total => Price * Quantity;
+    public decimal Profit => (Price - Cost) * Quantity;
+}
+
+public class Invoice
+{
+    public int InvoiceId { get; set; }
+    public int? CustomerId { get; set; }
+    public string CustomerName { get; set; } = "";
+    public int? OutletId { get; set; }
+    public string? OutletName { get; set; }
+    public bool IsDoorstep { get; set; }
+    public string PaymentType { get; set; } = "";
+    public decimal Subtotal { get; set; }
+    public decimal DiscountPct { get; set; }
+    public decimal DiscountAmount { get; set; }
+    public decimal TotalAmount { get; set; }
+    public decimal AmountPayed { get; set; }
+    public decimal Balance { get; set; }
+    public DateTime? TrialDate { get; set; }
+    public DateTime InvoiceDate { get; set; }
+    public string? InvoiceNotes { get; set; }
+    public string? CreatedBy { get; set; }
+    public bool IsVoid { get; set; }
+    public int ItemCount { get; set; }
+}
+
+public class InvoiceItem
+{
+    public int ItemId { get; set; }
+    public int InvoiceId { get; set; }
+    public int? ProId { get; set; }
+    public string ProductName { get; set; } = "";
+    public decimal ProductCost { get; set; }
+    public decimal UnitPrice { get; set; }
+    public int Quantity { get; set; }
+    public decimal LineTotal { get; set; }
+    public decimal LineProfit { get; set; }
+    public string? ItemNotes { get; set; }
+}
+
+public class Order
+{
+    public int OrderId { get; set; }
+    public int? InvoiceId { get; set; }
+    public int? CustomerId { get; set; }
+    public string CustomerName { get; set; } = "";
+    public int? OutletId { get; set; }
+    public string? OutletName { get; set; }
+    public string OrderStatus { get; set; } = "Pending";
+    public DateTime? TrialDate { get; set; }
+    public DateTime? DeliveryDate { get; set; }
+    public string? OrderNotes { get; set; }
+    public DateTime CreatedAt { get; set; }
+    public List<OrderItem> Items { get; set; } = new();
+}
+
+public class OrderItem
+{
+    public int OrderItemId { get; set; }
+    public int OrderId { get; set; }
+    public int? ProId { get; set; }
+    public string ProductName { get; set; } = "";
+    public int Quantity { get; set; } = 1;
+    public string? ItemNotes { get; set; }
+}
+
+public class Expense
+{
+    public int ExpenseId { get; set; }
+    public int? ExpenseTypeId { get; set; }
+    public string ExpenseType { get; set; } = "";
+    public string ExpenseName { get; set; } = "";
+    public decimal ExpenseAmount { get; set; }
+    public int? OutletId { get; set; }
+    public string? OutletName { get; set; }
+    public int? VendorId { get; set; }
+    public DateTime ExpenseDate { get; set; } = DateTime.Today;
+    public string? ExpenseNotes { get; set; }
+    public string? RecordedBy { get; set; }
+}
+
+public class Promotion
+{
+    public int PromoId { get; set; }
+    public string PromoName { get; set; } = "";
+    public decimal DiscountPct { get; set; }
+    public string? Category { get; set; }
+    public int? CatId { get; set; }
+    public DateTime? ValidFrom { get; set; }
+    public DateTime? ValidTo { get; set; }
+    public bool IsActive { get; set; } = true;
+}
+
+public class Refund
+{
+    public int RefundId { get; set; }
+    public int InvoiceId { get; set; }
+    public decimal RefundAmount { get; set; }
+    public string? RefundReason { get; set; }
+    public DateTime RefundDate { get; set; }
+    public string? ProcessedBy { get; set; }
+}
+
+public class RefundItem
+{
+    public int RefundItemId { get; set; }
+    public int RefundId { get; set; }
+    public int? ItemId { get; set; }
+    public string ProductName { get; set; } = "";
+    public int Quantity { get; set; }
+    public decimal RefundAmount { get; set; }
+}
+
+public class AppUser
+{
+    public int UserId { get; set; }
+    public string Username { get; set; } = "";
+    public string Password { get; set; } = "";
+    public string? FullName { get; set; }
+    public int? RoleId { get; set; }
+    public string? RoleName { get; set; }
+    public int? OutletId { get; set; }
+    public bool IsActive { get; set; } = true;
+}
+
+public class CustomerPayment
+{
+    public int CpId { get; set; }
+    public int CustomerId { get; set; }
+    public string CustomerName { get; set; } = "";
+    public int? InvoiceId { get; set; }
+    public decimal AmountReceived { get; set; }
+    public DateTime PaymentDate { get; set; } = DateTime.Today;
+    public string? PaymentMethod { get; set; }
+    public string? PaymentNotes { get; set; }
+}
+
+// ─────────────────────────────────────────
+//  MEASUREMENT MODELS
+// ─────────────────────────────────────────
+
+public class ShirtMeasurement
+{
+    public int Id { get; set; }
+    public int CustomerId { get; set; }
+    public string? Length { get; set; }
+    public string? Chest { get; set; }
+    public string? Waist { get; set; }
+    public string? Hips { get; set; }
+    public string? Shoulder { get; set; }
+    public string? Sleeve { get; set; }
+    public string? Collar { get; set; }
+    public string? Cuff { get; set; }
+    public string? Comments { get; set; }
+}
+
+public class PantMeasurement
+{
+    public int Id { get; set; }
+    public int CustomerId { get; set; }
+    public string? Waist { get; set; }
+    public string? Hips { get; set; }
+    public string? FLength { get; set; }
+    public string? InnerLength { get; set; }
+    public string? KBalance { get; set; }
+    public string? Bottom { get; set; }
+    public string? Thigh { get; set; }
+    public string? Fly { get; set; }
+    public string? BFly { get; set; }
+    public string? Seat { get; set; }
+    public string? Comments { get; set; }
+}
+
+public class WaistcoatMeasurement
+{
+    public int Id { get; set; }
+    public int CustomerId { get; set; }
+    public string? Length { get; set; }
+    public string? Chest { get; set; }
+    public string? Waist { get; set; }
+    public string? Hips { get; set; }
+    public string? Shoulder { get; set; }
+    public string? CrossBack { get; set; }
+    public string? Armhole { get; set; }
+    public string? Comments { get; set; }
+}
+
+public class ShalwarKameezMeasurement
+{
+    public int Id { get; set; }
+    public int CustomerId { get; set; }
+    public string? KLength { get; set; }
+    public string? KChest { get; set; }
+    public string? KWaist { get; set; }
+    public string? KHips { get; set; }
+    public string? KShoulder { get; set; }
+    public string? KSleeve { get; set; }
+    public string? KCollar { get; set; }
+    public string? KDaman { get; set; }
+    public string? SLength { get; set; }
+    public string? SWaist { get; set; }
+    public string? SHips { get; set; }
+    public string? SBottom { get; set; }
+    public string? SThigh { get; set; }
+    public string? Comments { get; set; }
+}
+
+public class CoatMeasurement
+{
+    public int Id { get; set; }
+    public int CustomerId { get; set; }
+    public string CoatType { get; set; } = "Coat";
+    public string? Length { get; set; }
+    public string? Chest { get; set; }
+    public string? Waist { get; set; }
+    public string? Hips { get; set; }
+    public string? Shoulder { get; set; }
+    public string? Sleeve { get; set; }
+    public string? BackLength { get; set; }
+    public string? CrossBack { get; set; }
+    public string? Armhole { get; set; }
+    public string? Collar { get; set; }
+    public string? Lapel { get; set; }
+    public string? Comments { get; set; }
+}
+
+public class Suit2PieceMeasurement
+{
+    public int Id { get; set; }
+    public int CustomerId { get; set; }
+    public string? JLength { get; set; }
+    public string? JChest { get; set; }
+    public string? JWaist { get; set; }
+    public string? JHips { get; set; }
+    public string? JShoulder { get; set; }
+    public string? JSleeve { get; set; }
+    public string? JBackLength { get; set; }
+    public string? JCrossBack { get; set; }
+    public string? TWaist { get; set; }
+    public string? THips { get; set; }
+    public string? TLength { get; set; }
+    public string? TInnerLength { get; set; }
+    public string? TThigh { get; set; }
+    public string? TBottom { get; set; }
+    public string? Comments { get; set; }
+}
+
+// ─────────────────────────────────────────
+//  ANALYTICS MODELS
+// ─────────────────────────────────────────
+
+public class DailySales
+{
+    public DateTime SaleDate { get; set; }
+    public int SaleDay { get; set; }
+    public string? OutletName { get; set; }
+    public int TotalInvoices { get; set; }
+    public int TotalUnits { get; set; }
+    public decimal GrossRevenue { get; set; }
+    public decimal GrossProfit { get; set; }
+    public decimal TotalDiscounts { get; set; }
+}
+
+public class TopProduct
+{
+    public string ProductName { get; set; } = "";
+    public string? Category { get; set; }
+    public int TotalSold { get; set; }
+    public decimal TotalRevenue { get; set; }
+    public decimal TotalProfit { get; set; }
+}
+
+public class DashboardStats
+{
+    public decimal TotalSales { get; set; }
+    public decimal TotalProfit { get; set; }
+    public int TotalCustomers { get; set; }
+    public int PendingOrdersCount { get; set; }
+    public int LowStockCount { get; set; }
+    public decimal TotalOutstandingFromCustomers { get; set; }
+    public decimal TotalOutstandingToVendors { get; set; }
+    public int TodayInvoices { get; set; }
+    public decimal TodaySales { get; set; }
+}
+
+public class VendorPurchase
+{
+    public int PurchaseId { get; set; }
+    public int VendorId { get; set; }
+    public string VendorName { get; set; } = "";
+    public string ItemsDescription { get; set; } = "";
+    public decimal TotalAmount { get; set; }
+    public decimal AmountPaid { get; set; }
+    public decimal Balance => TotalAmount - AmountPaid;
+    public string? PaymentMethod { get; set; }
+    public DateTime PurchaseDate { get; set; } = DateTime.Today;
+    public string? Notes { get; set; }
+    public string? RecordedBy { get; set; }
+}
+
+public class DailyReportData
+{
+    public DateTime StartDate { get; set; }
+    public DateTime EndDate   { get; set; }
+    public List<Invoice>         Invoices  { get; set; } = new();
+    public List<Order>           Orders    { get; set; } = new();
+    public List<Expense>         Expenses  { get; set; } = new();
+    public List<CustomerPayment> Payments  { get; set; } = new();
+    public decimal TotalSales             { get; set; }
+    public decimal TotalExpenses          { get; set; }
+    public decimal TotalPaymentsReceived  { get; set; }
+    public decimal NetProfit              { get; set; }
+}

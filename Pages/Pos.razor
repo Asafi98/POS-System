@@ -1,0 +1,263 @@
+@page "/pos"
+@inject ProductService ProductSvc
+@inject CustomerService CustomerSvc
+@inject InvoiceService InvoiceSvc
+@inject LookupService LookupSvc
+@inject IJSRuntime JS
+
+<div class="page-header"><h1>🛒 New Sale</h1></div>
+@if (!string.IsNullOrEmpty(Msg)) { <div class="alert @(IsErr?"alert-error":"alert-success")">@Msg</div> }
+
+<div class="pos-layout">
+    <div class="pos-left">
+        <div class="card" style="padding:12px">
+            <div style="display:flex;gap:10px">
+                <div style="flex:0 0 250px">
+                    <label style="font-size:11px;color:#777;display:block;margin-bottom:4px;font-weight:600;text-transform:uppercase">📷 Scan Barcode</label>
+                    <input class="form-control" placeholder="Scan barcode here..."
+                           value="@BarcodeInput"
+                           @oninput="OnBarcodeInput"
+                           @onkeydown="OnBarcodeKeyDown"
+                           style="font-family:monospace;letter-spacing:1px" />
+                    @if (!string.IsNullOrEmpty(BarcodeMsg))
+                    {
+                        <div style="font-size:11px;margin-top:3px;color:@(BarcodeMsgIsError?"#ff6060":"#25c850")">@BarcodeMsg</div>
+                    }
+                </div>
+                <div class="autocomplete-wrap" style="flex:1">
+                    <label style="font-size:11px;color:#777;display:block;margin-bottom:4px;font-weight:600;text-transform:uppercase">🔍 Search by Name</label>
+                    <input class="form-control" placeholder="Type product name..."
+                           value="@SearchTxt" @oninput="OnSearch" />
+                    @if (SearchResults.Any())
+                    {
+                        <div class="autocomplete-list" style="top:36px">
+                            @foreach (var p in SearchResults)
+                            {
+                                var prod = p;
+                                <div class="autocomplete-item" @onclick="() => AddToCart(prod)">
+                                    <div style="display:flex;justify-content:space-between">
+                                        <div><strong>@prod.ProName</strong> <span style="color:#555;font-size:11px">[@prod.ProCat]</span></div>
+                                        <div style="text-align:right"><span style="color:#ffd12c;font-weight:600">Rs. @prod.ProPrice.ToString("N2")</span>
+                                            @if (!string.IsNullOrEmpty(prod.ProBarcode)) { <div style="color:#444;font-size:10px;font-family:monospace">@prod.ProBarcode</div> }
+                                        </div>
+                                    </div>
+                                </div>
+                            }
+                        </div>
+                    }
+                </div>
+            </div>
+            <div style="margin-top:6px;font-size:11px;color:#444">💡 Click barcode field and scan — item auto-added. Or type name on right.</div>
+        </div>
+
+        <div class="card" style="flex:1;overflow:hidden;display:flex;flex-direction:column;padding:14px">
+            <div class="card-title">
+                Cart — @Cart.Count item(s)
+                @if (!string.IsNullOrEmpty(LastScanned)) { <span style="margin-left:12px;color:#25c850;font-size:12px;font-weight:400">✓ Added: @LastScanned</span> }
+            </div>
+            <div class="cart-table">
+                <table>
+                    <thead><tr><th>Product</th><th>Barcode</th><th>Price</th><th>Qty</th><th>Total</th><th>Profit</th><th>Notes</th><th></th></tr></thead>
+                    <tbody>
+                        @foreach (var item in Cart)
+                        {
+                            var it = item;
+                            <tr>
+                                <td style="font-weight:500">@it.Name</td>
+                                <td style="font-size:11px;color:#555;font-family:monospace">@(it.Barcode ?? "—")</td>
+                                <td>Rs. @it.Price.ToString("N2")</td>
+                                <td><input type="number" class="form-control" style="width:65px;padding:4px 6px" min="1" value="@it.Quantity" @onchange="e => ChangeQty(it, e)" /></td>
+                                <td>Rs. @it.Total.ToString("N2")</td>
+                                <td style="color:#25c850">Rs. @it.Profit.ToString("N2")</td>
+                                <td><input class="form-control" style="width:110px;padding:4px 6px;font-size:12px" placeholder="note..." @bind="it.Notes" /></td>
+                                <td><button class="btn btn-danger btn-sm" @onclick="() => Cart.Remove(it)">✕</button></td>
+                            </tr>
+                        }
+                        @if (!Cart.Any()) { <tr><td colspan="8" style="text-align:center;color:#555;padding:30px">Cart empty — scan or search above.</td></tr> }
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+
+    <div class="pos-right">
+        <div class="card" style="padding:14px">
+            <div class="card-title">Sale Location</div>
+            <select class="form-control" @bind="SelOutletId">
+                <option value="0">— Select Outlet —</option>
+                @foreach (var o in Outlets) { <option value="@o.OutletId">@o.OutletName</option> }
+            </select>
+            <div style="margin-top:8px"><label style="font-size:12px;color:#888;display:flex;align-items:center;gap:6px;cursor:pointer"><input type="checkbox" @bind="IsDoorstep" /> Door Step Sizing</label></div>
+        </div>
+
+        <div class="card" style="padding:14px">
+            <div class="card-title">Customer</div>
+            <div style="margin-bottom:10px"><label style="font-size:12px;color:#888;display:flex;align-items:center;gap:6px;cursor:pointer"><input type="checkbox" @bind="IsWalkIn" /> Walk-In Customer</label></div>
+            @if (!IsWalkIn)
+            {
+                <div class="autocomplete-wrap">
+                    <input class="form-control" placeholder="Search customer..." value="@CustSearch" @oninput="OnCustSearch" />
+                    @if (CustResults.Any())
+                    {
+                        <div class="autocomplete-list">
+                            @foreach (var c in CustResults) { var cust=c; <div class="autocomplete-item" @onclick="() => SelectCustomer(cust)">@cust.CustomerName — @cust.CustomerPhone</div> }
+                        </div>
+                    }
+                </div>
+                @if (SelCustomer != null)
+                {
+                    <div style="margin-top:8px;padding:8px;background:rgba(255,209,44,0.07);border-radius:6px;font-size:12px;color:#ffd12c">
+                        ✓ @SelCustomer.CustomerName (@SelCustomer.CustomerPhone)
+                        @if (CustomerDue > 0) { <span style="color:#ff6060;margin-left:8px">Due: Rs. @CustomerDue.ToString("N2")</span> }
+                    </div>
+                }
+            }
+        </div>
+
+        <div class="card" style="padding:14px">
+            <div class="card-title">Order Info</div>
+            <div class="form-group"><label style="display:flex;align-items:center;gap:6px;cursor:pointer;font-size:11px;color:#777;font-weight:600;text-transform:uppercase"><input type="checkbox" @bind="HasTrial" /> Includes Stitching / Trial</label></div>
+            @if (HasTrial) { <div class="form-group"><label>Trial Date</label><input type="date" class="form-control" @bind="TrialDate" /></div> }
+            <div class="form-group"><label>Notes (optional)</label><textarea class="form-control" rows="2" @bind="InvoiceNotes" placeholder="Special instructions..."></textarea></div>
+        </div>
+
+        <div class="card" style="padding:14px">
+            <div class="totals-block">
+                <div class="totals-row"><span>Subtotal</span><span>Rs. @Subtotal.ToString("N2")</span></div>
+                <div class="totals-row">
+                    <span>Discount %</span>
+                    <span style="display:flex;align-items:center;gap:6px"><input type="number" class="form-control" style="width:70px;padding:3px 6px;display:inline" @bind="DiscountPct" min="0" max="100" /> %</span>
+                </div>
+                @if (DiscountPct > 0) { <div class="totals-row" style="color:#ff9060"><span>Discount</span><span>- Rs. @DiscountAmt.ToString("N2")</span></div> }
+                <div class="totals-row grand"><span>Total</span><span>Rs. @Total.ToString("N2")</span></div>
+                <div class="totals-row profit"><span>Est. Profit</span><span>Rs. @CartProfit.ToString("N2")</span></div>
+            </div>
+        </div>
+
+        <div class="card" style="padding:14px">
+            <div class="payment-section">
+                <h3>Payment Type</h3>
+                <div class="payment-types">
+                    @foreach (var pt in PaymentTypes) { var t=pt.TypeName; <button class="pay-chip @(SelPayment==t?"active":"")" @onclick="() => SelPayment=t">@t</button> }
+                </div>
+                <div class="form-group"><label>Amount Received (Rs.)</label><input type="number" class="form-control" @bind="AmountPaid" min="0" /></div>
+                <div class="totals-row" style="padding-top:8px">
+                    <span>Balance Due</span>
+                    <span style="font-weight:700;color:@(Balance<=0?"#25c850":"#ff6060")">Rs. @Balance.ToString("N2")</span>
+                </div>
+            </div>
+            <div class="btn-row">
+                <button class="btn btn-primary" style="flex:1" @onclick="ProcessSale" disabled="@(!Cart.Any())">✓ Complete Sale</button>
+                <button class="btn btn-ghost" @onclick="ClearAll">Clear</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+@code {
+    class PosCartItem
+    {
+        public int? ProId { get; set; }
+        public string Name { get; set; } = "";
+        public string? Barcode { get; set; }
+        public decimal Price { get; set; }
+        public decimal Cost { get; set; }
+        public int Quantity { get; set; } = 1;
+        public string? Notes { get; set; }
+        public decimal Total => Price * Quantity;
+        public decimal Profit => (Price - Cost) * Quantity;
+    }
+
+    List<PosCartItem> Cart = new();
+    List<Product> SearchResults = new();
+    List<Customer> CustResults = new();
+    List<Outlet> Outlets = new();
+    List<PaymentTypeModel> PaymentTypes = new();
+    Customer? SelCustomer;
+    string SearchTxt="", BarcodeInput="", CustSearch="", SelPayment="Cash", InvoiceNotes="", Msg="", BarcodeMsg="";
+    string? LastScanned;
+    bool IsWalkIn=true, HasTrial=false, IsDoorstep=false, IsErr, BarcodeMsgIsError;
+    DateTime TrialDate = DateTime.Today.AddDays(7);
+    decimal AmountPaid, DiscountPct, CustomerDue;
+    int SelOutletId;
+
+    decimal Subtotal => Cart.Sum(x => x.Total);
+    decimal DiscountAmt => Subtotal * (DiscountPct / 100);
+    decimal Total => Subtotal - DiscountAmt;
+    decimal Balance => Total - AmountPaid;
+    decimal CartProfit => Cart.Sum(x => x.Profit) - DiscountAmt;
+
+    protected override async Task OnInitializedAsync()
+    {
+        Outlets = await LookupSvc.GetOutletsAsync();
+        PaymentTypes = await LookupSvc.GetPaymentTypesAsync();
+        if (PaymentTypes.Any()) SelPayment = PaymentTypes.First().TypeName;
+    }
+
+    async Task OnSearch(ChangeEventArgs e) { SearchTxt = e.Value?.ToString() ?? ""; SearchResults = SearchTxt.Length >= 1 ? await ProductSvc.SearchAsync(SearchTxt) : new(); }
+
+    async Task OnBarcodeInput(ChangeEventArgs e)
+    {
+        BarcodeInput = e.Value?.ToString() ?? "";
+        if (BarcodeInput.Length >= 3)
+        {
+            var results = await ProductSvc.SearchAsync(BarcodeInput);
+            var exact = results.FirstOrDefault(p => p.ProBarcode?.Equals(BarcodeInput, StringComparison.OrdinalIgnoreCase) == true);
+            if (exact != null) { AddToCartFromBarcode(exact); BarcodeInput = ""; BarcodeMsg = $"✓ {exact.ProName} added"; BarcodeMsgIsError = false; }
+        }
+    }
+
+    async Task OnBarcodeKeyDown(KeyboardEventArgs e)
+    {
+        if (e.Key == "Enter" && !string.IsNullOrWhiteSpace(BarcodeInput))
+        {
+            var results = await ProductSvc.SearchAsync(BarcodeInput.Trim());
+            var exact = results.FirstOrDefault(p => p.ProBarcode?.Equals(BarcodeInput.Trim(), StringComparison.OrdinalIgnoreCase) == true) ?? results.FirstOrDefault();
+            if (exact != null) { AddToCartFromBarcode(exact); BarcodeMsg = $"✓ {exact.ProName} added"; BarcodeMsgIsError = false; }
+            else { BarcodeMsg = $"No product found: {BarcodeInput}"; BarcodeMsgIsError = true; }
+            BarcodeInput = "";
+        }
+    }
+
+    void AddToCartFromBarcode(Product p)
+    {
+        LastScanned = p.ProName;
+        var ex = Cart.FirstOrDefault(x => x.ProId == p.ProId);
+        if (ex != null) ex.Quantity++; else Cart.Add(new PosCartItem { ProId=p.ProId,Name=p.ProName,Barcode=p.ProBarcode,Price=p.ProPrice,Cost=p.ProCost,Quantity=1 });
+    }
+
+    void AddToCart(Product p)
+    {
+        var ex = Cart.FirstOrDefault(x => x.ProId == p.ProId);
+        if (ex != null) ex.Quantity++; else Cart.Add(new PosCartItem { ProId=p.ProId,Name=p.ProName,Barcode=p.ProBarcode,Price=p.ProPrice,Cost=p.ProCost,Quantity=1 });
+        SearchResults.Clear(); SearchTxt = "";
+    }
+
+    void ChangeQty(PosCartItem item, ChangeEventArgs e) => item.Quantity = int.TryParse(e.Value?.ToString(), out int q) ? Math.Max(1,q) : 1;
+
+    async Task OnCustSearch(ChangeEventArgs e) { CustSearch=e.Value?.ToString()??""; CustResults=CustSearch.Length>=2?await CustomerSvc.SearchAsync(CustSearch):new(); }
+
+    async Task SelectCustomer(Customer c) { SelCustomer=c; CustSearch=c.CustomerName; CustResults.Clear(); CustomerDue=await CustomerSvc.GetOutstandingBalanceAsync(c.CustomerId); }
+
+    async Task ProcessSale()
+    {
+        if (!Cart.Any()) { Msg="Cart is empty."; IsErr=true; return; }
+        if (!IsWalkIn && SelCustomer==null) { Msg="Please select a customer."; IsErr=true; return; }
+        var cartItems = Cart.Select(x => new CartItem { ProId=x.ProId,Name=x.Name,Price=x.Price,Cost=x.Cost,Quantity=x.Quantity,Notes=x.Notes }).ToList();
+        var inv = new Invoice { CustomerId=IsWalkIn?null:SelCustomer?.CustomerId, CustomerName=IsWalkIn?"Walk-In Customer":SelCustomer?.CustomerName??"", OutletId=SelOutletId>0?SelOutletId:null, IsDoorstep=IsDoorstep, PaymentType=SelPayment, DiscountPct=DiscountPct, AmountPayed=AmountPaid, TrialDate=HasTrial?TrialDate:null, InvoiceNotes=InvoiceNotes };
+        try
+        {
+            var newId = await InvoiceSvc.InsertAsync(inv, cartItems, IsWalkIn);
+            Msg = $"✓ Sale #{newId} done! Total: Rs.{Total:N2}  " + (Balance<=0?$"Change: Rs.{Math.Abs(Balance):N2}":$"Balance Due: Rs.{Balance:N2}");
+            IsErr = false; ClearAll();
+        }
+        catch(Exception ex) { Msg=$"Error: {ex.Message}"; IsErr=true; }
+    }
+
+    void ClearAll()
+    {
+        Cart.Clear(); SearchTxt=""; BarcodeInput=""; BarcodeMsg=""; CustSearch=""; SelCustomer=null; LastScanned=null;
+        IsWalkIn=true; HasTrial=false; IsDoorstep=false; InvoiceNotes="";
+        SelPayment=PaymentTypes.FirstOrDefault()?.TypeName??"Cash"; AmountPaid=0; DiscountPct=0; CustomerDue=0; SelOutletId=0;
+    }
+}

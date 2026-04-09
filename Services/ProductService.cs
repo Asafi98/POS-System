@@ -1,0 +1,145 @@
+using Dapper;
+using HusnaPOS.Data;
+using HusnaPOS.Models;
+
+namespace HusnaPOS.Services;
+
+public class ProductService
+{
+    private readonly DbConnectionFactory _db;
+    public ProductService(DbConnectionFactory db) => _db = db;
+
+    public async Task<List<Product>> GetAllAsync()
+    {
+        using var conn = _db.CreateConnection();
+        var r = await conn.QueryAsync<Product>(@"
+            SELECT pro_id AS ProId, pro_name AS ProName, pro_price AS ProPrice,
+                   pro_cost AS ProCost, pro_cat AS ProCat, cat_id AS CatId,
+                   pro_barcode AS ProBarcode, pro_description AS ProDescription,
+                   ISNULL(profit_margin, 0) AS ProfitMargin, is_active AS IsActive
+            FROM products WHERE is_active=1 ORDER BY pro_name");
+        return r.ToList();
+    }
+
+    public async Task<List<Product>> SearchAsync(string text)
+    {
+        using var conn = _db.CreateConnection();
+        var r = await conn.QueryAsync<Product>(@"
+            SELECT pro_id AS ProId, pro_name AS ProName, pro_price AS ProPrice,
+                   pro_cost AS ProCost, pro_cat AS ProCat, cat_id AS CatId,
+                   pro_barcode AS ProBarcode, ISNULL(profit_margin, 0) AS ProfitMargin,
+                   is_active AS IsActive
+            FROM products
+            WHERE is_active=1 AND (pro_name LIKE @t OR pro_barcode LIKE @b OR pro_cat LIKE @t)",
+            new { t = $"%{text}%", b = text });
+        return r.ToList();
+    }
+
+    public async Task AddAsync(Product p)
+    {
+        using var conn = _db.CreateConnection();
+        await conn.ExecuteAsync(@"
+            INSERT INTO products(pro_name, pro_price, pro_cost, pro_cat, cat_id, pro_barcode, pro_description)
+            VALUES(@ProName, @ProPrice, @ProCost,
+                   NULLIF(@ProCat, ''),
+                   @CatId,
+                   NULLIF(@ProBarcode, ''),
+                   NULLIF(@ProDescription, ''))",
+            new
+            {
+                p.ProName, p.ProPrice, p.ProCost,
+                ProCat        = p.ProCat         ?? string.Empty,
+                p.CatId,
+                ProBarcode    = p.ProBarcode     ?? string.Empty,
+                ProDescription= p.ProDescription ?? string.Empty
+            });
+    }
+
+    public async Task UpdateAsync(Product p)
+    {
+        using var conn = _db.CreateConnection();
+        await conn.ExecuteAsync(@"
+            UPDATE products
+            SET pro_name        = @ProName,
+                pro_price       = @ProPrice,
+                pro_cost        = @ProCost,
+                pro_cat         = NULLIF(@ProCat, ''),
+                cat_id          = @CatId,
+                pro_barcode     = NULLIF(@ProBarcode, ''),
+                pro_description = NULLIF(@ProDescription, '')
+            WHERE pro_id=@ProId",
+            new
+            {
+                p.ProId, p.ProName, p.ProPrice, p.ProCost,
+                ProCat         = p.ProCat         ?? string.Empty,
+                p.CatId,
+                ProBarcode     = p.ProBarcode     ?? string.Empty,
+                ProDescription = p.ProDescription ?? string.Empty
+            });
+    }
+
+    public async Task DeleteAsync(int proId)
+    {
+        using var conn = _db.CreateConnection();
+        await conn.ExecuteAsync("UPDATE products SET is_active=0 WHERE pro_id=@id", new { id = proId });
+    }
+}
+
+public class StockService
+{
+    private readonly DbConnectionFactory _db;
+    public StockService(DbConnectionFactory db) => _db = db;
+
+    public async Task<List<Stock>> GetAllAsync()
+    {
+        using var conn = _db.CreateConnection();
+        var r = await conn.QueryAsync<Stock>(@"
+            SELECT s.stock_id AS StockId, s.pro_id AS ProId,
+                   p.pro_name AS ProductName, p.pro_barcode AS ProBarcode,
+                   p.pro_cat AS Category, o.outlet_name AS OutletName,
+                   ISNULL(s.outlet_id, 0) AS OutletId,
+                   s.quantity_in AS QuantityIn, s.quantity_sold AS QuantitySold,
+                   ISNULL(s.quantity_current, 0) AS QuantityCurrent,
+                   s.reorder_level AS ReorderLevel, s.last_updated AS LastUpdated
+            FROM stocks s
+            JOIN products p ON s.pro_id=p.pro_id
+            LEFT JOIN outlets o ON s.outlet_id=o.outlet_id
+            ORDER BY p.pro_name");
+        return r.ToList();
+    }
+
+    public async Task<List<Stock>> GetLowStockAsync()
+    {
+        using var conn = _db.CreateConnection();
+        var r = await conn.QueryAsync<Stock>(@"
+            SELECT s.stock_id AS StockId, s.pro_id AS ProId,
+                   p.pro_name AS ProductName, p.pro_barcode AS ProBarcode,
+                   p.pro_cat AS Category, o.outlet_name AS OutletName,
+                   ISNULL(s.outlet_id, 0) AS OutletId,
+                   s.quantity_in AS QuantityIn, s.quantity_sold AS QuantitySold,
+                   ISNULL(s.quantity_current, 0) AS QuantityCurrent,
+                   s.reorder_level AS ReorderLevel, s.last_updated AS LastUpdated
+            FROM stocks s
+            JOIN products p ON s.pro_id=p.pro_id
+            LEFT JOIN outlets o ON s.outlet_id=o.outlet_id
+            WHERE ISNULL(s.quantity_current, 0) <= s.reorder_level
+            ORDER BY s.quantity_current ASC");
+        return r.ToList();
+    }
+
+    public async Task AddStockAsync(int proId, int outletId, int qty, int reorderLevel)
+    {
+        using var conn = _db.CreateConnection();
+        var exists = await conn.QuerySingleAsync<int>(
+            "SELECT COUNT(*) FROM stocks WHERE pro_id=@p AND outlet_id=@o",
+            new { p = proId, o = outletId });
+        if (exists > 0)
+            await conn.ExecuteAsync(
+                "UPDATE stocks SET quantity_in=quantity_in+@q, reorder_level=@r, last_updated=GETDATE() WHERE pro_id=@p AND outlet_id=@o",
+                new { q = qty, r = reorderLevel, p = proId, o = outletId });
+        else
+            await conn.ExecuteAsync(
+                "INSERT INTO stocks(pro_id, outlet_id, quantity_in, quantity_sold, reorder_level) VALUES(@p,@o,@q,0,@r)",
+                new { p = proId, o = outletId, q = qty, r = reorderLevel });
+    }
+}

@@ -1,0 +1,186 @@
+@page "/supplier-purchases"
+@inject SupplierService SupplierSvc
+@inject IJSRuntime JS
+
+<div class="page-header">
+    <h1>📥 Supplier Purchases</h1>
+    <p>Record stock received from suppliers — amounts are added to vendor balance</p>
+</div>
+
+@if (!string.IsNullOrEmpty(Msg)) { <div class="alert @(IsErr?"alert-error":"alert-success")">@Msg</div> }
+
+<div style="display:grid;grid-template-columns:1fr 380px;gap:18px">
+    <div>
+        <div class="card" style="padding:12px">
+            <div style="display:flex;gap:10px;align-items:center">
+                <select class="form-control" style="width:220px"
+                        @onchange="e => { VendorFilter = int.TryParse(e.Value?.ToString(), out int v) ? v : 0; _ = LoadPurchases(); }">
+                    <option value="0">All Vendors</option>
+                    @foreach (var v in Vendors) { <option value="@v.VendorId">@v.VendorName</option> }
+                </select>
+                <span style="color:#666;font-size:13px">@Purchases.Count purchases</span>
+                <button class="btn-print" style="margin-left:auto" @onclick='() => JS.InvokeVoidAsync("printElement","purchasePrintArea")'>🖨️ Print</button>
+            </div>
+        </div>
+
+        <div class="card" id="purchasePrintArea">
+            <div class="table-wrap">
+                <table>
+                    <thead><tr><th>Date</th><th>Vendor</th><th>Items Supplied</th><th>Total</th><th>Paid</th><th>Balance</th><th>Method</th><th>Actions</th></tr></thead>
+                    <tbody>
+                        @foreach (var p in Purchases)
+                        {
+                            var pp = p;
+                            <tr>
+                                <td style="white-space:nowrap;font-size:12px">@pp.PurchaseDate.ToString("dd MMM yyyy")</td>
+                                <td style="font-weight:500">@pp.VendorName</td>
+                                <td style="max-width:200px;font-size:12px;color:#ccc">@(pp.ItemsDescription.Length>80?pp.ItemsDescription[..80]+"…":pp.ItemsDescription)</td>
+                                <td style="color:#ffd12c;font-weight:600">Rs. @pp.TotalAmount.ToString("N2")</td>
+                                <td style="color:#25c850">Rs. @pp.AmountPaid.ToString("N2")</td>
+                                <td style="font-weight:700;color:@(pp.Balance>0?"#ff6060":"#25c850")">Rs. @pp.Balance.ToString("N2")</td>
+                                <td style="font-size:12px;color:#888">@(pp.PaymentMethod ?? "On Credit")</td>
+                                <td><button class="btn btn-ghost btn-sm" @onclick="() => ViewPurchase(pp)">View</button></td>
+                            </tr>
+                        }
+                        @if (!Purchases.Any()) { <tr><td colspan="8" style="text-align:center;color:#555;padding:24px">No purchases recorded yet.</td></tr> }
+                    </tbody>
+                </table>
+            </div>
+            @if (Purchases.Any())
+            {
+                <div style="display:flex;justify-content:flex-end;gap:30px;margin-top:14px;padding-top:12px;border-top:1px solid rgba(255,255,255,0.08)">
+                    <span style="font-size:13px;color:#888">Total: <strong style="color:#ffd12c">Rs. @Purchases.Sum(x=>x.TotalAmount).ToString("N2")</strong></span>
+                    <span style="font-size:13px;color:#888">Paid: <strong style="color:#25c850">Rs. @Purchases.Sum(x=>x.AmountPaid).ToString("N2")</strong></span>
+                    <span style="font-size:13px;color:#888">Outstanding: <strong style="color:#ff6060">Rs. @Purchases.Sum(x=>x.Balance).ToString("N2")</strong></span>
+                </div>
+            }
+        </div>
+    </div>
+
+    <div>
+        <div class="card">
+            <div class="card-title">Record New Purchase</div>
+            <div class="form-group">
+                <label>Vendor / Supplier *</label>
+                <select class="form-control" @bind="F.VendorId" @bind:after="OnVendorSelected">
+                    <option value="0">— Select Vendor —</option>
+                    @foreach (var v in Vendors) { <option value="@v.VendorId">@v.VendorName</option> }
+                </select>
+                @if (SelVendor != null)
+                {
+                    <div style="margin-top:6px;padding:8px;background:rgba(255,80,80,0.08);border-radius:6px;font-size:12px">
+                        <span style="color:#888">Current Balance: </span>
+                        <strong style="color:@(SelVendor.Balance>0?"#ff6060":"#25c850")">Rs. @SelVendor.Balance.ToString("N2")</strong>
+                    </div>
+                }
+            </div>
+            <div class="form-group">
+                <label>Items Supplied / Description *</label>
+                <textarea class="form-control" rows="5"
+                          placeholder="List items received, e.g.:&#10;- 10m Blue Lawn Fabric&#10;- 5m Silk Lining&#10;- 20 Gold Buttons"
+                          @bind="F.ItemsDescription"></textarea>
+            </div>
+            <div class="form-row cols-2">
+                <div class="form-group"><label>Total Amount (Rs.) *</label><input type="number" class="form-control" @bind="F.TotalAmount" min="0" /></div>
+                <div class="form-group"><label>Amount Paid Now</label><input type="number" class="form-control" @bind="F.AmountPaid" min="0" placeholder="0 if on credit" /></div>
+            </div>
+            @if (F.TotalAmount > 0)
+            {
+                var remaining = F.TotalAmount - F.AmountPaid;
+                <div style="background:rgba(255,80,80,0.08);border-radius:6px;padding:10px;margin-bottom:12px;font-size:12px">
+                    <div style="display:flex;justify-content:space-between">
+                        <span style="color:#888">Balance to add to vendor:</span>
+                        <strong style="color:@(remaining>0?"#ff6060":"#25c850")">Rs. @remaining.ToString("N2")</strong>
+                    </div>
+                    @if (remaining <= 0) { <div style="color:#25c850;margin-top:4px;font-size:11px">✓ Fully paid.</div> }
+                </div>
+            }
+            <div class="form-group">
+                <label>Payment Method</label>
+                <select class="form-control" @bind="F.PaymentMethod">
+                    <option value="">— On Credit (Pay Later) —</option>
+                    <option>Cash</option><option>Bank Transfer</option><option>Cheque</option>
+                </select>
+            </div>
+            <div class="form-group"><label>Purchase Date</label><input type="date" class="form-control" @bind="F.PurchaseDate" /></div>
+            <div class="form-group"><label>Notes (optional)</label><input class="form-control" @bind="F.Notes" placeholder="e.g. Invoice #123" /></div>
+            <button class="btn btn-primary" style="width:100%;padding:11px" @onclick="SavePurchase">✓ Record Purchase</button>
+        </div>
+    </div>
+</div>
+
+@if (ViewedPurchase != null)
+{
+    <div class="modal-overlay" @onclick="() => ViewedPurchase = null">
+        <div class="modal-box md" @onclick:stopPropagation>
+            <div class="modal-header">
+                <h2>Purchase from @ViewedPurchase.VendorName</h2>
+                <div style="display:flex;gap:8px">
+                    <button class="btn-print" @onclick='() => JS.InvokeVoidAsync("printElement","singlePurchasePrint")'>🖨️ Print</button>
+                    <button class="btn btn-ghost btn-sm" @onclick="() => ViewedPurchase = null">✕</button>
+                </div>
+            </div>
+            <div class="modal-body" id="singlePurchasePrint">
+                <div class="form-row cols-2">
+                    <div>
+                        <div class="info-row"><span class="lbl">Vendor</span><span class="val">@ViewedPurchase.VendorName</span></div>
+                        <div class="info-row"><span class="lbl">Date</span><span class="val">@ViewedPurchase.PurchaseDate.ToString("dd MMM yyyy")</span></div>
+                        <div class="info-row"><span class="lbl">Method</span><span class="val">@(ViewedPurchase.PaymentMethod ?? "On Credit")</span></div>
+                    </div>
+                    <div>
+                        <div class="info-row"><span class="lbl">Total</span><span class="val" style="color:#ffd12c;font-weight:700">Rs. @ViewedPurchase.TotalAmount.ToString("N2")</span></div>
+                        <div class="info-row"><span class="lbl">Paid</span><span class="val" style="color:#25c850">Rs. @ViewedPurchase.AmountPaid.ToString("N2")</span></div>
+                        <div class="info-row"><span class="lbl">Balance</span><span class="val" style="color:@(ViewedPurchase.Balance>0?"#ff6060":"#25c850");font-weight:700">Rs. @ViewedPurchase.Balance.ToString("N2")</span></div>
+                    </div>
+                </div>
+                <div class="section-divider">Items Supplied</div>
+                <div style="background:rgba(255,255,255,0.04);border-radius:6px;padding:14px;font-size:13px;color:#ccc;white-space:pre-wrap;line-height:1.7">@ViewedPurchase.ItemsDescription</div>
+                @if (!string.IsNullOrEmpty(ViewedPurchase.Notes))
+                {
+                    <div style="margin-top:12px;padding:8px 12px;background:rgba(255,209,44,0.06);border-radius:6px;font-size:12px;color:#aaa">
+                        <strong style="color:#ffd12c">Notes: </strong>@ViewedPurchase.Notes
+                    </div>
+                }
+            </div>
+            <div class="modal-footer"><button class="btn btn-ghost" @onclick="() => ViewedPurchase = null">Close</button></div>
+        </div>
+    </div>
+}
+
+@code {
+    List<Vendor> Vendors = new();
+    List<VendorPurchase> Purchases = new();
+    VendorPurchase F = new() { PurchaseDate = DateTime.Today };
+    VendorPurchase? ViewedPurchase;
+    Vendor? SelVendor;
+    int VendorFilter;
+    string Msg = "";
+    bool IsErr;
+
+    protected override async Task OnInitializedAsync() { Vendors = await SupplierSvc.GetAllAsync(); await LoadPurchases(); }
+
+    async Task LoadPurchases() => Purchases = await SupplierSvc.GetPurchasesAsync(VendorFilter > 0 ? VendorFilter : null);
+
+    void OnVendorSelected() => SelVendor = F.VendorId > 0 ? Vendors.FirstOrDefault(v => v.VendorId == F.VendorId) : null;
+
+    void ViewPurchase(VendorPurchase p) => ViewedPurchase = p;
+
+    async Task SavePurchase()
+    {
+        if (F.VendorId == 0) { Msg="Please select a vendor."; IsErr=true; return; }
+        if (string.IsNullOrWhiteSpace(F.ItemsDescription)) { Msg="Please describe the items received."; IsErr=true; return; }
+        if (F.TotalAmount <= 0) { Msg="Please enter the total amount."; IsErr=true; return; }
+        if (F.AmountPaid > F.TotalAmount) { Msg="Amount paid cannot exceed total."; IsErr=true; return; }
+        try
+        {
+            await SupplierSvc.RecordPurchaseAsync(F);
+            var vname = Vendors.FirstOrDefault(v => v.VendorId == F.VendorId)?.VendorName ?? "";
+            Msg = $"✓ Purchase from {vname} recorded."; IsErr = false;
+            F = new VendorPurchase { PurchaseDate = DateTime.Today };
+            SelVendor = null;
+            Vendors = await SupplierSvc.GetAllAsync();
+            await LoadPurchases();
+        }
+        catch (Exception ex) { Msg = $"Error: {ex.Message}"; IsErr = true; }
+    }
+}

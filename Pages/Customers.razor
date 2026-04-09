@@ -1,0 +1,196 @@
+@page "/customers"
+@inject CustomerService CustomerSvc
+@inject IJSRuntime JS
+
+<div class="page-header">
+    <h1>👥 Customers</h1>
+    <p>Manage customers and track balances</p>
+</div>
+
+@if (!string.IsNullOrEmpty(Msg)) { <div class="alert @(IsErr?"alert-error":"alert-success")">@Msg</div> }
+
+<div style="display:grid;grid-template-columns:1fr 320px;gap:18px">
+    <div>
+        <div class="card" style="padding:12px">
+            <input class="form-control" placeholder="Search by name or phone..."
+                   value="@Search"
+                   @oninput="e => { Search = e.Value?.ToString() ?? string.Empty; Filter(); }" />
+        </div>
+        <div class="card" id="customersPrintArea">
+            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px">
+                <span style="font-size:12px;color:#666">@FilteredList.Count customers</span>
+                <button class="btn-print" @onclick='() => JS.InvokeVoidAsync("printElement","customersPrintArea")'>🖨️ Print</button>
+            </div>
+            <div class="table-wrap">
+                <table>
+                    <thead><tr><th>Name</th><th>Phone</th><th>Email</th><th>Address</th><th>Since</th><th>Actions</th></tr></thead>
+                    <tbody>
+                        @foreach (var c in FilteredList)
+                        {
+                            var cust = c;
+                            <tr>
+                                <td style="font-weight:500">@cust.CustomerName</td>
+                                <td>@cust.CustomerPhone</td>
+                                <td style="color:#666">@(cust.CustomerEmail ?? "—")</td>
+                                <td style="color:#888;font-size:12px">@(cust.CustomerAddress ?? "—")</td>
+                                <td style="font-size:12px;color:#666">@cust.CreatedAt.ToString("MMM yyyy")</td>
+                                <td style="white-space:nowrap">
+                                    <button class="btn btn-ghost btn-sm" @onclick="() => ViewCustomer(cust)">View</button>
+                                    <button class="btn btn-ghost btn-sm" @onclick="() => EditCustomer(cust)">Edit</button>
+                                    <button class="btn btn-danger btn-sm" @onclick="() => DeleteCustomer(cust.CustomerId)">Delete</button>
+                                </td>
+                            </tr>
+                        }
+                        @if (!FilteredList.Any())
+                        {
+                            <tr><td colspan="6" style="text-align:center;color:#555;padding:24px">No customers found.</td></tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+
+    <div>
+        <div class="card">
+            <div class="card-title">@(IsEditing ? "Edit Customer" : "Add Customer")</div>
+            <div class="form-group"><label>Full Name *</label><input class="form-control" @bind="F.CustomerName" /></div>
+            <div class="form-group"><label>Mobile No</label><input class="form-control" @bind="F.CustomerPhone" placeholder="03xx-xxxxxxx" /></div>
+            <div class="form-group"><label>Email</label><input class="form-control" @bind="F.CustomerEmail" placeholder="optional" /></div>
+            <div class="form-group"><label>Address</label><input class="form-control" @bind="F.CustomerAddress" /></div>
+            <div class="form-group"><label>Notes</label><textarea class="form-control" rows="2" @bind="F.CustomerNotes"></textarea></div>
+            <div class="btn-row">
+                <button class="btn btn-primary" @onclick="SaveCustomer">@(IsEditing ? "Update" : "Add Customer")</button>
+                @if (IsEditing) { <button class="btn btn-ghost" @onclick="CancelEdit">Cancel</button> }
+            </div>
+        </div>
+    </div>
+</div>
+
+@if (ViewedCustomer != null)
+{
+    <div class="modal-overlay" @onclick="() => ViewedCustomer = null">
+        <div class="modal-box md" @onclick:stopPropagation>
+            <div class="modal-header">
+                <h2>@ViewedCustomer.CustomerName</h2>
+                <div style="display:flex;gap:8px">
+                    <button class="btn-print" @onclick='() => JS.InvokeVoidAsync("printElement","customerDetailPrint")'>🖨️ Print</button>
+                    <button class="btn btn-ghost btn-sm" @onclick="() => ViewedCustomer = null">✕</button>
+                </div>
+            </div>
+            <div class="modal-body" id="customerDetailPrint">
+                <div class="form-row cols-2">
+                    <div>
+                        <div class="info-row"><span class="lbl">Phone</span><span class="val">@ViewedCustomer.CustomerPhone</span></div>
+                        <div class="info-row"><span class="lbl">Email</span><span class="val">@(ViewedCustomer.CustomerEmail ?? "—")</span></div>
+                        <div class="info-row"><span class="lbl">Address</span><span class="val">@(ViewedCustomer.CustomerAddress ?? "—")</span></div>
+                    </div>
+                    <div>
+                        <div class="info-row">
+                            <span class="lbl">Outstanding Balance</span>
+                            <span class="val" style="color:#ff6060;font-size:16px;font-weight:700">Rs. @OutstandingDue.ToString("N2")</span>
+                        </div>
+                        @if (!string.IsNullOrEmpty(ViewedCustomer.CustomerNotes))
+                        {
+                            <div class="info-row"><span class="lbl">Notes</span><span class="val">@ViewedCustomer.CustomerNotes</span></div>
+                        }
+                    </div>
+                </div>
+                @if (OutstandingDue > 0)
+                {
+                    <div class="section-divider">Record Payment Against Balance</div>
+                    <div class="form-row cols-2">
+                        <div class="form-group"><label>Amount Received</label><input type="number" class="form-control" @bind="PayAmt" /></div>
+                        <div class="form-group">
+                            <label>Method</label>
+                            <select class="form-control" @bind="PayMethod">
+                                <option>Cash</option><option>Bank Transfer</option><option>Cheque</option>
+                            </select>
+                        </div>
+                    </div>
+                    <button class="btn btn-success" @onclick="RecordPayment">✓ Record Payment</button>
+                }
+                <div class="section-divider">Payment History</div>
+                <div class="table-wrap">
+                    <table>
+                        <thead><tr><th>Date</th><th>Amount</th><th>Method</th><th>Invoice</th><th>Notes</th></tr></thead>
+                        <tbody>
+                            @foreach (var p in PayHistory)
+                            {
+                                <tr>
+                                    <td>@p.PaymentDate.ToString("dd MMM yyyy")</td>
+                                    <td style="color:#25c850;font-weight:600">Rs. @p.AmountReceived.ToString("N2")</td>
+                                    <td>@p.PaymentMethod</td>
+                                    <td>@(p.InvoiceId.HasValue ? $"#{p.InvoiceId}" : "—")</td>
+                                    <td style="color:#666;font-size:12px">@p.PaymentNotes</td>
+                                </tr>
+                            }
+                            @if (!PayHistory.Any()) { <tr><td colspan="5" style="text-align:center;color:#555;padding:14px">No payments recorded.</td></tr> }
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+            <div class="modal-footer"><button class="btn btn-ghost" @onclick="() => ViewedCustomer = null">Close</button></div>
+        </div>
+    </div>
+}
+
+@code {
+    List<Customer> AllCustomers = new(), FilteredList = new();
+    List<CustomerPayment> PayHistory = new();
+    Customer F = new();
+    Customer? ViewedCustomer;
+    bool IsEditing;
+    string Search = "", Msg = "", PayMethod = "Cash";
+    bool IsErr;
+    decimal OutstandingDue, PayAmt;
+
+    protected override async Task OnInitializedAsync() { AllCustomers = await CustomerSvc.GetAllAsync(); Filter(); }
+
+    void Filter() => FilteredList = string.IsNullOrWhiteSpace(Search)
+        ? AllCustomers
+        : AllCustomers.Where(c => c.CustomerName.Contains(Search, StringComparison.OrdinalIgnoreCase) || (c.CustomerPhone?.Contains(Search) ?? false)).ToList();
+
+    void EditCustomer(Customer c) { F = new Customer { CustomerId=c.CustomerId,CustomerName=c.CustomerName,CustomerPhone=c.CustomerPhone,CustomerEmail=c.CustomerEmail,CustomerAddress=c.CustomerAddress,CustomerNotes=c.CustomerNotes }; IsEditing=true; }
+    void CancelEdit() { F = new(); IsEditing = false; }
+
+    async Task ViewCustomer(Customer c)
+    {
+        ViewedCustomer = c;
+        OutstandingDue = await CustomerSvc.GetOutstandingBalanceAsync(c.CustomerId);
+        PayHistory = await CustomerSvc.GetPaymentHistoryAsync(c.CustomerId);
+        PayAmt = 0;
+    }
+
+    async Task SaveCustomer()
+    {
+        if (string.IsNullOrWhiteSpace(F.CustomerName)) { Msg = "Name is required."; IsErr = true; return; }
+        try
+        {
+            if (IsEditing) await CustomerSvc.UpdateAsync(F); else await CustomerSvc.AddAsync(F);
+            Msg = IsEditing ? "Customer updated." : "Customer added."; IsErr = false;
+            F = new(); IsEditing = false; AllCustomers = await CustomerSvc.GetAllAsync(); Filter();
+        }
+        catch (Exception ex) { Msg = ex.Message; IsErr = true; }
+    }
+
+    async Task DeleteCustomer(int id)
+    {
+        try { await CustomerSvc.DeleteAsync(id); Msg = "Deleted."; IsErr = false; AllCustomers = await CustomerSvc.GetAllAsync(); Filter(); }
+        catch (Exception ex) { Msg = ex.Message; IsErr = true; }
+    }
+
+    async Task RecordPayment()
+    {
+        if (PayAmt <= 0) { Msg = "Enter a valid amount."; IsErr = true; return; }
+        try
+        {
+            await CustomerSvc.RecordPaymentAsync(new CustomerPayment { CustomerId=ViewedCustomer!.CustomerId,AmountReceived=PayAmt,PaymentDate=DateTime.Today,PaymentMethod=PayMethod });
+            Msg = "Payment recorded."; IsErr = false;
+            OutstandingDue = await CustomerSvc.GetOutstandingBalanceAsync(ViewedCustomer.CustomerId);
+            PayHistory = await CustomerSvc.GetPaymentHistoryAsync(ViewedCustomer.CustomerId);
+            PayAmt = 0;
+        }
+        catch (Exception ex) { Msg = ex.Message; IsErr = true; }
+    }
+}

@@ -1,0 +1,176 @@
+@page "/suppliers"
+@inject SupplierService SupplierSvc
+@inject IJSRuntime JS
+
+<div class="page-header"><h1>🚚 Suppliers</h1><p>Manage vendors and track payments</p></div>
+@if (!string.IsNullOrEmpty(Msg)) { <div class="alert @(IsErr?"alert-error":"alert-success")">@Msg</div> }
+
+<div style="display:grid;grid-template-columns:1fr 340px;gap:18px">
+    <div>
+        <div class="card" style="padding:12px">
+            <div style="display:flex;gap:10px">
+                <input class="form-control" placeholder="Search supplier..."
+                       value="@Search"
+                       @oninput="e => { Search = e.Value?.ToString() ?? string.Empty; Filter(); }" />
+                <button class="btn-print" @onclick='() => JS.InvokeVoidAsync("printElement","suppliersPrintArea")'>🖨️ Print</button>
+            </div>
+        </div>
+        <div class="card" id="suppliersPrintArea">
+            <div class="table-wrap">
+                <table>
+                    <thead><tr><th>Name</th><th>Phone</th><th>Location</th><th>Category</th><th>Total Due</th><th>Paid</th><th>Balance</th><th>Last Paid</th><th>Actions</th></tr></thead>
+                    <tbody>
+                        @foreach (var v in FilteredVendors)
+                        {
+                            var vv = v;
+                            <tr>
+                                <td style="font-weight:500">@vv.VendorName</td>
+                                <td>@vv.VendorPhone</td>
+                                <td style="color:#888;font-size:12px">@(vv.VendorLocation ?? "—")</td>
+                                <td><span class="badge badge-info">@(vv.VendorCategory ?? "—")</span></td>
+                                <td style="color:#ffd12c">Rs. @vv.TotalAmountDue.ToString("N2")</td>
+                                <td style="color:#25c850">Rs. @vv.TotalAmountPaid.ToString("N2")</td>
+                                <td style="font-weight:700;color:@(vv.Balance>0?"#ff6060":"#25c850")">Rs. @vv.Balance.ToString("N2")</td>
+                                <td style="font-size:12px;color:#666">@vv.LastPaymentDate?.ToString("dd MMM yyyy")</td>
+                                <td style="white-space:nowrap">
+                                    <button class="btn btn-ghost btn-sm" @onclick="() => ViewVendor(vv)">History</button>
+                                    <button class="btn btn-success btn-sm" @onclick="() => OpenPayment(vv)">Pay</button>
+                                    <button class="btn btn-ghost btn-sm" @onclick="() => EditVendor(vv)">Edit</button>
+                                    <button class="btn btn-danger btn-sm" @onclick="() => DeleteVendor(vv.VendorId)">✕</button>
+                                </td>
+                            </tr>
+                        }
+                        @if (!FilteredVendors.Any()) { <tr><td colspan="9" style="text-align:center;color:#555;padding:24px">No suppliers found.</td></tr> }
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+
+    <div>
+        <div class="card">
+            <div class="card-title">@(IsEditing ? "Edit Supplier" : "Add Supplier")</div>
+            <div class="form-group"><label>Name *</label><input class="form-control" @bind="F.VendorName" /></div>
+            <div class="form-group"><label>Phone</label><input class="form-control" @bind="F.VendorPhone" /></div>
+            <div class="form-group"><label>Address</label><input class="form-control" @bind="F.VendorAddress" /></div>
+            <div class="form-group"><label>Location / Area</label><input class="form-control" @bind="F.VendorLocation" placeholder="e.g. Bolton Market, Karachi" /></div>
+            <div class="form-group"><label>Email</label><input class="form-control" @bind="F.VendorEmail" /></div>
+            <div class="form-group"><label>Supply Category</label><input class="form-control" @bind="F.VendorCategory" placeholder="e.g. Fabric, Accessories" /></div>
+            <div class="form-group"><label>Total Amount Owed (Rs.)</label><input type="number" class="form-control" @bind="F.TotalAmountDue" min="0" /></div>
+            <div class="btn-row">
+                <button class="btn btn-primary" @onclick="SaveVendor">@(IsEditing ? "Update" : "Add Supplier")</button>
+                @if (IsEditing) { <button class="btn btn-ghost" @onclick="() => { F = new(); IsEditing = false; }">Cancel</button> }
+            </div>
+        </div>
+    </div>
+</div>
+
+@if (SelVendor != null)
+{
+    <div class="modal-overlay" @onclick="() => SelVendor = null">
+        <div class="modal-box md" @onclick:stopPropagation>
+            <div class="modal-header">
+                <h2>@SelVendor.VendorName — Payment History</h2>
+                <div style="display:flex;gap:8px">
+                    <button class="btn-print" @onclick='() => JS.InvokeVoidAsync("printElement","vendorDetailPrint")'>🖨️ Print</button>
+                    <button class="btn btn-ghost btn-sm" @onclick="() => SelVendor = null">✕</button>
+                </div>
+            </div>
+            <div class="modal-body" id="vendorDetailPrint">
+                <div style="display:flex;gap:16px;margin-bottom:16px">
+                    <div class="stat-card" style="flex:1;padding:14px"><span class="stat-label">Total Due</span><span class="stat-value" style="font-size:18px">Rs. @SelVendor.TotalAmountDue.ToString("N2")</span></div>
+                    <div class="stat-card green" style="flex:1;padding:14px"><span class="stat-label">Total Paid</span><span class="stat-value" style="font-size:18px">Rs. @SelVendor.TotalAmountPaid.ToString("N2")</span></div>
+                    <div class="stat-card @(SelVendor.Balance>0?"red":"")" style="flex:1;padding:14px"><span class="stat-label">Balance</span><span class="stat-value" style="font-size:18px">Rs. @SelVendor.Balance.ToString("N2")</span></div>
+                </div>
+                <div class="table-wrap">
+                    <table>
+                        <thead><tr><th>Date</th><th>Amount Paid</th><th>Method</th><th>Notes</th></tr></thead>
+                        <tbody>
+                            @foreach (var p in VendorPayHistory)
+                            {
+                                <tr>
+                                    <td>@p.PaymentDate.ToString("dd MMM yyyy")</td>
+                                    <td style="color:#25c850;font-weight:600">Rs. @p.AmountPaid.ToString("N2")</td>
+                                    <td>@p.PaymentMethod</td>
+                                    <td style="color:#666;font-size:12px">@p.PaymentNotes</td>
+                                </tr>
+                            }
+                            @if (!VendorPayHistory.Any()) { <tr><td colspan="4" style="text-align:center;color:#555;padding:16px">No payments recorded.</td></tr> }
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+            <div class="modal-footer"><button class="btn btn-ghost" @onclick="() => SelVendor = null">Close</button></div>
+        </div>
+    </div>
+}
+
+@if (PayVendor != null)
+{
+    <div class="modal-overlay" @onclick="() => PayVendor = null">
+        <div class="modal-box sm" @onclick:stopPropagation>
+            <div class="modal-header">
+                <h2>Record Payment — @PayVendor.VendorName</h2>
+                <button class="btn btn-ghost btn-sm" @onclick="() => PayVendor = null">✕</button>
+            </div>
+            <div class="modal-body">
+                <div style="margin-bottom:14px;padding:10px;background:rgba(255,80,80,0.08);border-radius:6px;font-size:13px;color:#ff9060">
+                    Outstanding Balance: <strong>Rs. @PayVendor.Balance.ToString("N2")</strong>
+                </div>
+                <div class="form-group"><label>Amount Paid (Rs.)</label><input type="number" class="form-control" @bind="PayAmt" min="0" /></div>
+                <div class="form-group">
+                    <label>Payment Method</label>
+                    <select class="form-control" @bind="PayMethod"><option>Cash</option><option>Bank Transfer</option><option>Cheque</option></select>
+                </div>
+                <div class="form-group"><label>Date</label><input type="date" class="form-control" @bind="PayDate" /></div>
+                <div class="form-group"><label>Notes</label><input class="form-control" @bind="PayNotes" /></div>
+            </div>
+            <div class="modal-footer">
+                <button class="btn btn-primary" @onclick="RecordPayment">Record Payment</button>
+                <button class="btn btn-ghost" @onclick="() => PayVendor = null">Cancel</button>
+            </div>
+        </div>
+    </div>
+}
+
+@code {
+    List<Vendor> AllVendors = new(), FilteredVendors = new();
+    List<VendorPayment> VendorPayHistory = new();
+    Vendor F = new();
+    Vendor? SelVendor, PayVendor;
+    bool IsEditing;
+    string Search = "", Msg = "", PayMethod = "Cash", PayNotes = "";
+    bool IsErr;
+    decimal PayAmt;
+    DateTime PayDate = DateTime.Today;
+
+    protected override async Task OnInitializedAsync() { AllVendors = await SupplierSvc.GetAllAsync(); Filter(); }
+
+    void Filter() => FilteredVendors = string.IsNullOrWhiteSpace(Search)
+        ? AllVendors
+        : AllVendors.Where(v => v.VendorName.Contains(Search, StringComparison.OrdinalIgnoreCase) || (v.VendorLocation?.Contains(Search, StringComparison.OrdinalIgnoreCase) ?? false)).ToList();
+
+    void EditVendor(Vendor v) { F = new Vendor { VendorId=v.VendorId,VendorName=v.VendorName,VendorPhone=v.VendorPhone,VendorAddress=v.VendorAddress,VendorLocation=v.VendorLocation,VendorEmail=v.VendorEmail,VendorCategory=v.VendorCategory,TotalAmountDue=v.TotalAmountDue }; IsEditing=true; }
+    void OpenPayment(Vendor v) { PayVendor=v; PayAmt=v.Balance>0?v.Balance:0; PayDate=DateTime.Today; PayNotes=""; }
+    async Task ViewVendor(Vendor v) { SelVendor=v; VendorPayHistory=await SupplierSvc.GetPaymentHistoryAsync(v.VendorId); }
+
+    async Task SaveVendor()
+    {
+        if (string.IsNullOrWhiteSpace(F.VendorName)) { Msg="Supplier name required."; IsErr=true; return; }
+        try { if(IsEditing)await SupplierSvc.UpdateAsync(F);else await SupplierSvc.AddAsync(F); Msg=IsEditing?"Updated.":"Added."; IsErr=false; F=new(); IsEditing=false; AllVendors=await SupplierSvc.GetAllAsync(); Filter(); }
+        catch(Exception ex){Msg=ex.Message;IsErr=true;}
+    }
+
+    async Task DeleteVendor(int id)
+    {
+        try{await SupplierSvc.DeleteAsync(id);Msg="Deleted.";IsErr=false;AllVendors=await SupplierSvc.GetAllAsync();Filter();}
+        catch(Exception ex){Msg=ex.Message;IsErr=true;}
+    }
+
+    async Task RecordPayment()
+    {
+        if(PayAmt<=0){Msg="Enter valid amount.";IsErr=true;return;}
+        try{await SupplierSvc.RecordPaymentAsync(new VendorPayment{VendorId=PayVendor!.VendorId,AmountPaid=PayAmt,PaymentDate=PayDate,PaymentMethod=PayMethod,PaymentNotes=PayNotes});Msg=$"Payment of Rs.{PayAmt:N2} recorded.";IsErr=false;PayVendor=null;AllVendors=await SupplierSvc.GetAllAsync();Filter();}
+        catch(Exception ex){Msg=ex.Message;IsErr=true;}
+    }
+}
