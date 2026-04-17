@@ -1,4 +1,5 @@
-using Microsoft.Data.SqlClient;
+using MySqlConnector; // Correct driver for MySQL
+using System.Data;
 
 namespace HusnaPOS.Data;
 
@@ -9,8 +10,9 @@ public class DbConnectionFactory
     public DbConnectionFactory(IConfiguration config)
     {
         _connectionString = config.GetConnectionString("DefaultConnection")
-            ?? throw new InvalidOperationException("Connection string 'DefaultConnection' not found in appsettings.json.");
+            ?? throw new InvalidOperationException("Connection string 'DefaultConnection' not found.");
     }
 
-    public SqlConnection CreateConnection() => new SqlConnection(_connectionString);
+    // This now returns a MySQL connection instead of a SQL Server one
+    public MySqlConnection CreateConnection() => new MySqlConnection(_connectionString);
 }
