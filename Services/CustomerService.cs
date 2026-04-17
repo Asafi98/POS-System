@@ -70,7 +70,7 @@ namespace HusnaPOS.Services
             return result.ToList();
         }
 
-        public async Task RecordPaymentAsync(int id, decimal amt, string method = "Cash", string note = "")
+        public async Task RecordPaymentAsync(int id, decimal amt = 0, string method = "Cash", string note = "")
         {
             using var conn = _db.CreateConnection();
             await conn.ExecuteAsync(@"
