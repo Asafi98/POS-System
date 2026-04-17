@@ -70,6 +70,7 @@ namespace HusnaPOS.Services
             return result.ToList();
         }
 
+        // This version handles the individual parameters
         public async Task RecordPaymentAsync(int id, decimal amt = 0, string method = "Cash", string note = "")
         {
             using var conn = _db.CreateConnection();
@@ -77,6 +78,12 @@ namespace HusnaPOS.Services
                 INSERT INTO customer_payments (customer_id, amount, payment_method, notes, payment_date)
                 VALUES (@id, @amt, @method, @note, NOW())", 
                 new { id, amt, method, note });
+        }
+
+        // This version handles the whole object (fixes Error CS1503)
+        public async Task RecordPaymentAsync(CustomerPayment p)
+        {
+            await RecordPaymentAsync(p.CustomerId, p.Amount, p.PaymentMethod ?? "Cash", p.Notes ?? "");
         }
     }
 }
