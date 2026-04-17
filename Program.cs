@@ -5,28 +5,30 @@ using System.IO;
 var builder = WebApplication.CreateBuilder(args);
 
 // --- DATABASE & SSL CONFIGURATION ---
-// 1. Pull the connection string from appsettings.json or Environment Variables
+// 1. Get the connection string from the configuration
 var connectionString = builder.Configuration.GetConnectionString("DefaultConnection");
 
 // 2. Handle DigitalOcean's SSL Certificate
 var caCert = Environment.GetEnvironmentVariable("CA_CERT");
 if (!string.IsNullOrEmpty(caCert))
 {
-    // Create a temporary file for the certificate (Required by MySQL drivers)
+    // Create a temporary file for the certificate
     string tempCertPath = Path.Combine(Path.GetTempPath(), "ca-certificate.crt");
     File.WriteAllText(tempCertPath, caCert);
     
     // Append SSL requirements to the connection string
-    // This ensures it uses the certificate we just saved
-    if (!connectionString.EndsWith(";")) connectionString += ";";
-    connectionString += $"SslCa={tempCertPath};SslMode=Required;";
+    if (!string.IsNullOrEmpty(connectionString))
+    {
+        if (!connectionString.EndsWith(";")) connectionString += ";";
+        connectionString += $"SslCa={tempCertPath};SslMode=Required;";
+    }
 }
 
-// 3. Register the Factory using the verified connection string
-builder.Services.AddSingleton(new DbConnectionFactory(connectionString));
+// 3. Register the Factory
+// We manually pass the final connection string to the factory
+builder.Services.AddSingleton(new DbConnectionFactory(connectionString!));
 // --- END DATABASE CONFIGURATION ---
 
-// Add services to the container.
 builder.Services.AddRazorPages();
 builder.Services.AddServerSideBlazor();
 
@@ -48,11 +50,9 @@ builder.Services.AddScoped<ReportService>();
 
 var app = builder.Build();
 
-// Configure the HTTP request pipeline.
 if (!app.Environment.IsDevelopment())
 {
     app.UseExceptionHandler("/Error");
-    // The default HSTS value is 30 days. You may want to change this for production scenarios, see https://aka.ms.
     app.UseHsts();
 }
 
