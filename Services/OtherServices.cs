@@ -1,6 +1,7 @@
 using Dapper;
 using HusnaPOS.Data;
 using HusnaPOS.Models;
+using System.Data;
 
 namespace HusnaPOS.Services;
 
@@ -39,8 +40,8 @@ public class OrderService
             FROM orders o
             LEFT JOIN outlets ol ON o.outlet_id=ol.outlet_id
             WHERE o.order_status NOT IN ('Delivered','Cancelled')
-              AND DATEDIFF(DAY, GETDATE(), o.delivery_date) <= 7
-              AND o.delivery_date >= GETDATE()
+              AND DATEDIFF(o.delivery_date, CURDATE()) <= 7
+              AND o.delivery_date >= CURDATE()
             ORDER BY o.delivery_date ASC");
         return r.ToList();
     }
@@ -60,7 +61,7 @@ public class OrderService
     {
         using var conn = _db.CreateConnection();
         await conn.ExecuteAsync(
-            "UPDATE orders SET order_status=@s, updated_at=GETDATE() WHERE order_id=@id",
+            "UPDATE orders SET order_status=@s, updated_at=NOW() WHERE order_id=@id",
             new { s = status, id = orderId });
     }
 }
@@ -77,7 +78,7 @@ public class ExpenseService
         var where = (start.HasValue && end.HasValue) ? "WHERE e.expense_date BETWEEN @s AND @e" : "";
         var r = await conn.QueryAsync<Expense>($@"
             SELECT e.expense_id AS ExpenseId, e.expense_type_id AS ExpenseTypeId,
-                   ISNULL(et.type_name, e.expense_type) AS ExpenseType,
+                   IFNULL(et.type_name, e.expense_type) AS ExpenseType,
                    e.expense_name AS ExpenseName, e.expense_amount AS ExpenseAmount,
                    e.outlet_id AS OutletId, o.outlet_name AS OutletName,
                    e.vendor_id AS VendorId, e.expense_date AS ExpenseDate,
@@ -150,7 +151,7 @@ public class SupplierService
                    vendor_category AS VendorCategory,
                    total_amount_due AS TotalAmountDue,
                    total_amount_paid AS TotalAmountPaid,
-                   ISNULL(balance, 0) AS Balance,
+                   IFNULL(balance, 0) AS Balance,
                    last_payment_date AS LastPaymentDate, is_active AS IsActive
             FROM vendors WHERE is_active=1 ORDER BY vendor_name");
         return r.ToList();
@@ -163,7 +164,7 @@ public class SupplierService
             SELECT vendor_id AS VendorId, vendor_name AS VendorName,
                    vendor_phone AS VendorPhone, vendor_location AS VendorLocation,
                    total_amount_due AS TotalAmountDue, total_amount_paid AS TotalAmountPaid,
-                   ISNULL(balance, 0) AS Balance, last_payment_date AS LastPaymentDate
+                   IFNULL(balance, 0) AS Balance, last_payment_date AS LastPaymentDate
             FROM vendors WHERE is_active=1 AND vendor_name LIKE @t",
             new { t = $"%{text}%" });
         return r.ToList();
@@ -255,7 +256,6 @@ public class SupplierService
             });
     }
 
-    // ── VENDOR PURCHASES (stock received, adds to amount due) ──
     public async Task<List<VendorPurchase>> GetPurchasesAsync(int? vendorId = null)
     {
         using var conn = _db.CreateConnection();
@@ -284,7 +284,6 @@ public class SupplierService
         using var tx = await conn.BeginTransactionAsync();
         try
         {
-            // Insert purchase record
             await conn.ExecuteAsync(@"
                 INSERT INTO vendor_purchases(vendor_id, items_description, total_amount, amount_paid,
                     payment_method, purchase_date, notes, recorded_by)
@@ -300,7 +299,6 @@ public class SupplierService
                     RecordedBy = p.RecordedBy ?? string.Empty
                 }, tx);
 
-            // Add to vendor's total_amount_due (we owe them for what they supplied)
             decimal balanceToAdd = p.TotalAmount - p.AmountPaid;
             await conn.ExecuteAsync(@"
                 UPDATE vendors
@@ -309,7 +307,6 @@ public class SupplierService
                 WHERE vendor_id = @vid",
                 new { total = p.TotalAmount, paid = p.AmountPaid, vid = p.VendorId }, tx);
 
-            // If they paid something, log it in vendor_payments too
             if (p.AmountPaid > 0)
             {
                 await conn.ExecuteAsync(@"
@@ -318,7 +315,6 @@ public class SupplierService
                     new { vid = p.VendorId, paid = p.AmountPaid, date = p.PurchaseDate, method = p.PaymentMethod ?? string.Empty },
                     tx);
             }
-
             await tx.CommitAsync();
         }
         catch { await tx.RollbackAsync(); throw; }
@@ -394,7 +390,7 @@ public class UserService
                    u.full_name AS FullName, u.role_id AS RoleId,
                    r.role_name AS RoleName, u.outlet_id AS OutletId,
                    u.is_active AS IsActive
-            FROM [user] u
+            FROM `user` u
             LEFT JOIN user_roles r ON u.role_id=r.role_id
             WHERE u.is_active=1 ORDER BY u.username");
         return r.ToList();
@@ -404,7 +400,7 @@ public class UserService
     {
         using var conn = _db.CreateConnection();
         var count = await conn.QuerySingleAsync<int>(
-            "SELECT COUNT(*) FROM [user] WHERE username=@u AND password=@p AND is_active=1",
+            "SELECT COUNT(*) FROM `user` WHERE username=@u AND password=@p AND is_active=1",
             new { u = username, p = password });
         return count > 0;
     }
@@ -413,7 +409,7 @@ public class UserService
     {
         using var conn = _db.CreateConnection();
         await conn.ExecuteAsync(@"
-            INSERT INTO [user](username, password, full_name, role_id, outlet_id)
+            INSERT INTO `user`(username, password, full_name, role_id, outlet_id)
             VALUES(@Username, @Password, NULLIF(@FullName,''), @RoleId, @OutletId)",
             new
             {
@@ -428,7 +424,7 @@ public class UserService
     {
         using var conn = _db.CreateConnection();
         await conn.ExecuteAsync(@"
-            UPDATE [user]
+            UPDATE `user`
             SET full_name=NULLIF(@FullName,''), role_id=@RoleId, outlet_id=@OutletId
             WHERE user_id=@UserId",
             new
@@ -443,20 +439,20 @@ public class UserService
     public async Task UpdatePasswordAsync(int userId, string newPassword)
     {
         using var conn = _db.CreateConnection();
-        await conn.ExecuteAsync("UPDATE [user] SET password=@p WHERE user_id=@id",
+        await conn.ExecuteAsync("UPDATE `user` SET password=@p WHERE user_id=@id",
             new { p = newPassword, id = userId });
     }
 
     public async Task DeleteAsync(int id)
     {
         using var conn = _db.CreateConnection();
-        await conn.ExecuteAsync("UPDATE [user] SET is_active=0 WHERE user_id=@id", new { id });
+        await conn.ExecuteAsync("UPDATE `user` SET is_active=0 WHERE user_id=@id", new { id });
     }
 
     public async Task<Dictionary<int, HashSet<string>>> GetRolePagesAsync()
     {
         using var conn = _db.CreateConnection();
-        var roles = await conn.QueryAsync<dynamic>("SELECT role_id, ISNULL(allowed_pages,'') AS allowed_pages FROM user_roles");
+        var roles = await conn.QueryAsync<dynamic>("SELECT role_id, IFNULL(allowed_pages,'') AS allowed_pages FROM user_roles");
         var result = new Dictionary<int, HashSet<string>>();
         foreach (var r in roles)
         {
@@ -502,7 +498,7 @@ public class MeasurementService
                 length=NULLIF(@Length,''), chest=NULLIF(@Chest,''), waist=NULLIF(@Waist,''),
                 hips=NULLIF(@Hips,''), shoulder=NULLIF(@Shoulder,''), sleeve=NULLIF(@Sleeve,''),
                 collar=NULLIF(@Collar,''), cuff=NULLIF(@Cuff,''),
-                comments=NULLIF(@Comments,''), updated_at=GETDATE()
+                comments=NULLIF(@Comments,''), updated_at=NOW()
                 WHERE customerid=@CustomerId", NullSafe(m));
         else
             await conn.ExecuteAsync(@"INSERT INTO shirt(customerid,length,chest,waist,hips,shoulder,sleeve,collar,cuff,comments)
@@ -532,7 +528,7 @@ public class MeasurementService
                 inner_length=NULLIF(@InnerLength,''), k_balance=NULLIF(@KBalance,''),
                 bottom=NULLIF(@Bottom,''), thigh=NULLIF(@Thigh,''), fly=NULLIF(@Fly,''),
                 b_fly=NULLIF(@BFly,''), seat=NULLIF(@Seat,''),
-                comments=NULLIF(@Comments,''), updated_at=GETDATE()
+                comments=NULLIF(@Comments,''), updated_at=NOW()
                 WHERE customerid=@CustomerId", NullSafe(m));
         else
             await conn.ExecuteAsync(@"INSERT INTO pant(customerid,waist,hips,f_length,inner_length,k_balance,bottom,thigh,fly,b_fly,seat,comments)
@@ -560,7 +556,7 @@ public class MeasurementService
                 length=NULLIF(@Length,''), chest=NULLIF(@Chest,''), waist=NULLIF(@Waist,''),
                 hips=NULLIF(@Hips,''), shoulder=NULLIF(@Shoulder,''),
                 cross_back=NULLIF(@CrossBack,''), armhole=NULLIF(@Armhole,''),
-                comments=NULLIF(@Comments,''), updated_at=GETDATE()
+                comments=NULLIF(@Comments,''), updated_at=NOW()
                 WHERE customerid=@CustomerId", NullSafe(m));
         else
             await conn.ExecuteAsync(@"INSERT INTO waistcoat(customerid,length,chest,waist,hips,shoulder,cross_back,armhole,comments)
@@ -592,7 +588,7 @@ public class MeasurementService
                 k_collar=NULLIF(@KCollar,''), k_daman=NULLIF(@KDaman,''),
                 s_length=NULLIF(@SLength,''), s_waist=NULLIF(@SWaist,''), s_hips=NULLIF(@SHips,''),
                 s_bottom=NULLIF(@SBottom,''), s_thigh=NULLIF(@SThigh,''),
-                comments=NULLIF(@Comments,''), updated_at=GETDATE()
+                comments=NULLIF(@Comments,''), updated_at=NOW()
                 WHERE customerid=@CustomerId", NullSafe(m));
         else
             await conn.ExecuteAsync(@"INSERT INTO shalwar_kameez(customerid,k_length,k_chest,k_waist,k_hips,k_shoulder,k_sleeve,k_collar,k_daman,s_length,s_waist,s_hips,s_bottom,s_thigh,comments)
@@ -624,7 +620,7 @@ public class MeasurementService
                 hips=NULLIF(@Hips,''), shoulder=NULLIF(@Shoulder,''), sleeve=NULLIF(@Sleeve,''),
                 back_length=NULLIF(@BackLength,''), cross_back=NULLIF(@CrossBack,''),
                 armhole=NULLIF(@Armhole,''), collar=NULLIF(@Collar,''), lapel=NULLIF(@Lapel,''),
-                comments=NULLIF(@Comments,''), updated_at=GETDATE()
+                comments=NULLIF(@Comments,''), updated_at=NOW()
                 WHERE customerid=@CustomerId AND coat_type=@CoatType", NullSafe(m));
         else
             await conn.ExecuteAsync(@"INSERT INTO coat(customerid,coat_type,length,chest,waist,hips,shoulder,sleeve,back_length,cross_back,armhole,collar,lapel,comments)
@@ -657,7 +653,7 @@ public class MeasurementService
                 j_back_length=NULLIF(@JBackLength,''), j_cross_back=NULLIF(@JCrossBack,''),
                 t_waist=NULLIF(@TWaist,''), t_hips=NULLIF(@THips,''), t_length=NULLIF(@TLength,''),
                 t_inner_length=NULLIF(@TInnerLength,''), t_thigh=NULLIF(@TThigh,''),
-                t_bottom=NULLIF(@TBottom,''), comments=NULLIF(@Comments,''), updated_at=GETDATE()
+                t_bottom=NULLIF(@TBottom,''), comments=NULLIF(@Comments,''), updated_at=NOW()
                 WHERE customerid=@CustomerId", NullSafe(m));
         else
             await conn.ExecuteAsync(@"INSERT INTO suit_2piece(customerid,j_length,j_chest,j_waist,j_hips,j_shoulder,j_sleeve,j_back_length,j_cross_back,t_waist,t_hips,t_length,t_inner_length,t_thigh,t_bottom,comments)
@@ -667,7 +663,6 @@ public class MeasurementService
                 NULLIF(@TThigh,''),NULLIF(@TBottom,''),NULLIF(@Comments,''))", NullSafe(m));
     }
 
-    // Converts all null string properties to empty string so NULLIF can handle them
     static object NullSafe<T>(T obj)
     {
         var dict = new Dictionary<string, object?>();
@@ -692,15 +687,15 @@ public class DashboardService
         var today = DateTime.Today;
         return new DashboardStats
         {
-            TotalSales    = await conn.QuerySingleAsync<decimal>("SELECT ISNULL(SUM(total_amount),0) FROM invoices WHERE is_void=0"),
-            TotalProfit   = await conn.QuerySingleAsync<decimal>("SELECT ISNULL(SUM(line_profit),0) FROM fact_sales"),
+            TotalSales    = await conn.QuerySingleAsync<decimal>("SELECT IFNULL(SUM(total_amount),0) FROM invoices WHERE is_void=0"),
+            TotalProfit   = await conn.QuerySingleAsync<decimal>("SELECT IFNULL(SUM(line_profit),0) FROM fact_sales"),
             TotalCustomers= await conn.QuerySingleAsync<int>("SELECT COUNT(*) FROM customer WHERE is_active=1"),
-            PendingOrdersCount = await conn.QuerySingleAsync<int>("SELECT COUNT(*) FROM orders WHERE order_status NOT IN ('Delivered','Cancelled') AND DATEDIFF(DAY,GETDATE(),delivery_date)<=7 AND delivery_date>=GETDATE()"),
-            LowStockCount = await conn.QuerySingleAsync<int>("SELECT COUNT(*) FROM stocks WHERE ISNULL(quantity_current,0)<=reorder_level"),
-            TotalOutstandingFromCustomers = await conn.QuerySingleAsync<decimal>("SELECT ISNULL(SUM(balance),0) FROM invoices WHERE balance>0 AND is_void=0"),
-            TotalOutstandingToVendors     = await conn.QuerySingleAsync<decimal>("SELECT ISNULL(SUM(ISNULL(balance,0)),0) FROM vendors WHERE ISNULL(balance,0)>0 AND is_active=1"),
+            PendingOrdersCount = await conn.QuerySingleAsync<int>("SELECT COUNT(*) FROM orders WHERE order_status NOT IN ('Delivered','Cancelled') AND DATEDIFF(delivery_date,CURDATE())<=7 AND delivery_date>=CURDATE()"),
+            LowStockCount = await conn.QuerySingleAsync<int>("SELECT COUNT(*) FROM stocks WHERE IFNULL(quantity_current,0)<=reorder_level"),
+            TotalOutstandingFromCustomers = await conn.QuerySingleAsync<decimal>("SELECT IFNULL(SUM(balance),0) FROM invoices WHERE balance>0 AND is_void=0"),
+            TotalOutstandingToVendors     = await conn.QuerySingleAsync<decimal>("SELECT IFNULL(SUM(IFNULL(balance,0)),0) FROM vendors WHERE IFNULL(balance,0)>0 AND is_active=1"),
             TodayInvoices = await conn.QuerySingleAsync<int>("SELECT COUNT(*) FROM invoices WHERE invoice_date=@t AND is_void=0", new { t = today }),
-            TodaySales    = await conn.QuerySingleAsync<decimal>("SELECT ISNULL(SUM(total_amount),0) FROM invoices WHERE invoice_date=@t AND is_void=0", new { t = today })
+            TodaySales    = await conn.QuerySingleAsync<decimal>("SELECT IFNULL(SUM(total_amount),0) FROM invoices WHERE invoice_date=@t AND is_void=0", new { t = today })
         };
     }
 
@@ -726,15 +721,15 @@ public class DashboardService
     public async Task<List<TopProduct>> GetTopProductsAsync(int topN = 5)
     {
         using var conn = _db.CreateConnection();
-        var r = await conn.QueryAsync<TopProduct>(@"
-            SELECT TOP (@n)
-                   product_name AS ProductName, category_name AS Category,
+        var r = await conn.QueryAsync<TopProduct>($@"
+            SELECT product_name AS ProductName, category_name AS Category,
                    SUM(quantity_sold) AS TotalSold,
                    SUM(line_revenue)  AS TotalRevenue,
                    SUM(line_profit)   AS TotalProfit
             FROM fact_sales
             GROUP BY product_name, category_name
-            ORDER BY TotalSold DESC", new { n = topN });
+            ORDER BY TotalSold DESC
+            LIMIT @n", new { n = topN });
         return r.ToList();
     }
 
@@ -754,7 +749,6 @@ public class DashboardService
     }
 }
 
-// ─── Extension to DashboardService ────────────────────────────────────────────
 public class ReportService
 {
     private readonly DbConnectionFactory _db;
@@ -785,13 +779,13 @@ public class ReportService
                    o.created_at AS CreatedAt
             FROM orders o
             LEFT JOIN outlets ol ON o.outlet_id = ol.outlet_id
-            WHERE CAST(o.created_at AS DATE) BETWEEN @s AND @e
+            WHERE DATE(o.created_at) BETWEEN @s AND @e
             ORDER BY o.created_at",
             new { s = start, e = end })).ToList();
 
         var expenses = (await conn.QueryAsync<Expense>(@"
             SELECT e.expense_id AS ExpenseId, e.expense_type_id AS ExpenseTypeId,
-                   ISNULL(et.type_name, e.expense_type) AS ExpenseType,
+                   IFNULL(et.type_name, e.expense_type) AS ExpenseType,
                    e.expense_name AS ExpenseName, e.expense_amount AS ExpenseAmount,
                    o.outlet_name AS OutletName, e.expense_date AS ExpenseDate,
                    e.expense_notes AS ExpenseNotes
@@ -823,8 +817,7 @@ public class ReportService
             Payments              = payments,
             TotalSales            = invoices.Sum(x => x.TotalAmount),
             TotalExpenses         = expenses.Sum(x => x.ExpenseAmount),
-            TotalPaymentsReceived = invoices.Sum(x => x.AmountPayed) + payments.Sum(x => x.AmountReceived),
-            NetProfit             = invoices.Sum(x => x.TotalAmount) - expenses.Sum(x => x.ExpenseAmount)
+            TotalPaymentsReceived = invoices.Sum(x => x.AmountPayed) + payments.Sum(x => x.AmountReceived)
         };
     }
 }
