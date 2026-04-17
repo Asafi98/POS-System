@@ -91,7 +91,6 @@ public class InvoiceService
             decimal total     = subtotal - discAmt;
             decimal balance   = total - inv.AmountPayed;
 
-            // MySQL Fix: Removed OUTPUT INSERTED
             await conn.ExecuteAsync(@"
                 INSERT INTO invoices(customerid, customername, outlet_id, is_doorstep, payment_type,
                     subtotal, discount_pct, discount_amount, total_amount, amount_payed,
@@ -118,7 +117,6 @@ public class InvoiceService
                     CreatedBy    = inv.CreatedBy
                 }, tx);
 
-            // MySQL Fix: Get last inserted ID
             int newInvoiceId = await conn.QuerySingleAsync<int>("SELECT LAST_INSERT_ID()", transaction: tx);
 
             foreach (var item in cartItems)
@@ -141,7 +139,6 @@ public class InvoiceService
             if (inv.TrialDate.HasValue)
             {
                 var delivery = inv.TrialDate.Value.AddDays(7);
-                // MySQL Fix: Removed OUTPUT INSERTED
                 await conn.ExecuteAsync(@"
                     INSERT INTO orders(invoice_id, customerid, customername, outlet_id, order_status, trial_date, delivery_date)
                     VALUES(@iid, @cid, @cname, @oid, 'Pending', @trial, @delivery)",
@@ -155,7 +152,6 @@ public class InvoiceService
                         delivery
                     }, tx);
 
-                // MySQL Fix: Get last inserted ID
                 int orderId = await conn.QuerySingleAsync<int>("SELECT LAST_INSERT_ID()", transaction: tx);
 
                 foreach (var item in cartItems)
@@ -190,13 +186,11 @@ public class InvoiceService
         using var tx = await conn.BeginTransactionAsync();
         try
         {
-            // MySQL Fix: Removed OUTPUT INSERTED
             await conn.ExecuteAsync(@"
                 INSERT INTO refunds(invoice_id, refund_amount, refund_reason, refund_date)
                 VALUES(@iid, @amt, @reason, @today)",
                 new { iid = invoiceId, amt = amount, reason, today = DateTime.Today }, tx);
 
-            // MySQL Fix: Get last inserted ID
             int refundId = await conn.QuerySingleAsync<int>("SELECT LAST_INSERT_ID()", transaction: tx);
 
             foreach (var item in items)
