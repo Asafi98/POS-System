@@ -5,28 +5,30 @@ using System.IO;
 var builder = WebApplication.CreateBuilder(args);
 
 // --- DATABASE & SSL CONFIGURATION ---
-// 1. Get the connection string from the configuration
+// 1. Get the current connection string
 var connectionString = builder.Configuration.GetConnectionString("DefaultConnection");
 
 // 2. Handle DigitalOcean's SSL Certificate
 var caCert = Environment.GetEnvironmentVariable("CA_CERT");
 if (!string.IsNullOrEmpty(caCert))
 {
-    // Create a temporary file for the certificate
     string tempCertPath = Path.Combine(Path.GetTempPath(), "ca-certificate.crt");
     File.WriteAllText(tempCertPath, caCert);
     
-    // Append SSL requirements to the connection string
     if (!string.IsNullOrEmpty(connectionString))
     {
         if (!connectionString.EndsWith(";")) connectionString += ";";
         connectionString += $"SslCa={tempCertPath};SslMode=Required;";
+        
+        // 3. OVERRIDE the configuration in memory
+        // This makes sure the Factory gets the SSL version when it asks for it
+        builder.Configuration["ConnectionStrings:DefaultConnection"] = connectionString;
     }
 }
 
-// 3. Register the Factory
-// We manually pass the final connection string to the factory
-builder.Services.AddSingleton(new DbConnectionFactory(connectionString!));
+// 4. Register the Factory normally
+// This will now work because the Factory will ask for IConfiguration (which is built-in)
+builder.Services.AddSingleton<DbConnectionFactory>();
 // --- END DATABASE CONFIGURATION ---
 
 builder.Services.AddRazorPages();
