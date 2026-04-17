@@ -3,25 +3,32 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
 using Dapper;
+using HusnaPOS.Data; 
 
 namespace HusnaPOS.Services
 {
     public class AuthService
     {
-        private readonly DatabaseService _db;
-        public bool IsLoggedIn { get; set; }
-        public string LoggedInUser { get; set; }
-        public string LoggedInRole { get; set; }
-        public int? LoggedInUserId { get; set; }
-        public int? LoggedInOutletId { get; set; }
-        public HashSet<string> AllowedPages { get; set; } = new();
+        private readonly DbConnectionFactory _db;
+
+        public bool IsLoggedIn { get; private set; }
+        public string LoggedInUser { get; private set; }
+        public string LoggedInRole { get; private set; }
+        public int? LoggedInUserId { get; private set; }
+        public int? LoggedInOutletId { get; private set; }
+        public HashSet<string> AllowedPages { get; private set; } = new HashSet<string>();
         public event Action OnAuthChanged;
 
-        public AuthService(DatabaseService db) => _db = db;
+        public AuthService(DbConnectionFactory db)
+        {
+            _db = db;
+        }
 
         public async Task<bool> LoginAsync(string username, string password)
         {
             using var conn = _db.CreateConnection();
+            
+            // Note: Use `user` with backticks because it is a reserved word in MySQL
             var user = await conn.QueryFirstOrDefaultAsync<dynamic>(@"
                 SELECT u.user_id, u.username, u.outlet_id, r.role_name,
                        IFNULL(r.allowed_pages, '') AS allowed_pages
@@ -32,14 +39,20 @@ namespace HusnaPOS.Services
 
             if (user != null)
             {
-                IsLoggedIn = true;
-                LoggedInUser = (string)(user.username ?? username);
-                LoggedInRole = (string)(user.role_name ?? "User");
+                IsLoggedIn     = true;
+                LoggedInUser   = (string)(user.username ?? username);
+                LoggedInRole   = (string)(user.role_name ?? "User");
                 LoggedInUserId = (int?)user.user_id;
                 LoggedInOutletId = (int?)user.outlet_id;
+
                 string pages = (string)(user.allowed_pages ?? "");
-                AllowedPages = string.IsNullOrWhiteSpace(pages) ? new() : new(pages.Split(',').Select(p => p.Trim()));
-                if (LoggedInRole == "Admin") AllowedPages = new(); 
+                AllowedPages = string.IsNullOrWhiteSpace(pages)
+                    ? new HashSet<string>()
+                    : new HashSet<string>(pages.Split(',', StringSplitOptions.RemoveEmptyEntries).Select(p => p.Trim()));
+
+                if (LoggedInRole == "Admin")
+                    AllowedPages = new HashSet<string>();
+
                 OnAuthChanged?.Invoke();
                 return true;
             }
