@@ -1,4 +1,4 @@
-using MySqlConnector; // Correct driver for MySQL
+using MySqlConnector; // This matches the package in your .csproj
 using System.Data;
 
 namespace HusnaPOS.Data;
@@ -13,6 +13,6 @@ public class DbConnectionFactory
             ?? throw new InvalidOperationException("Connection string 'DefaultConnection' not found.");
     }
 
-    // This now returns a MySQL connection instead of a SQL Server one
+    // Changed from SqlConnection to MySqlConnection
     public MySqlConnection CreateConnection() => new MySqlConnection(_connectionString);
 }
