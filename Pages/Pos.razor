@@ -65,7 +65,12 @@
                             <tr>
                                 <td style="font-weight:500">@it.Name</td>
                                 <td style="font-size:11px;color:#555;font-family:monospace">@(it.Barcode ?? "—")</td>
-                                <td>Rs. @it.Price.ToString("N2")</td>
+                                <td>
+                                    <input type="number" class="form-control" style="width:90px;padding:4px 6px" min="0" step="0.01"
+                                           value="@it.Price"
+                                           @onchange="e => ChangePrice(it, e)"
+                                           title="Click to edit price for this invoice" />
+                                </td>
                                 <td><input type="number" class="form-control" style="width:65px;padding:4px 6px" min="1" value="@it.Quantity" @onchange="e => ChangeQty(it, e)" /></td>
                                 <td>Rs. @it.Total.ToString("N2")</td>
                                 <td style="color:#25c850">Rs. @it.Profit.ToString("N2")</td>
@@ -124,11 +129,30 @@
         <div class="card" style="padding:14px">
             <div class="totals-block">
                 <div class="totals-row"><span>Subtotal</span><span>Rs. @Subtotal.ToString("N2")</span></div>
-                <div class="totals-row">
-                    <span>Discount %</span>
-                    <span style="display:flex;align-items:center;gap:6px"><input type="number" class="form-control" style="width:70px;padding:3px 6px;display:inline" @bind="DiscountPct" min="0" max="100" /> %</span>
+                <div class="totals-row" style="align-items:center">
+                    <span>Discount</span>
+                    <span style="display:flex;align-items:center;gap:6px">
+                        @if (DiscountMode == "pct")
+                        {
+                            <input type="number" class="form-control" style="width:70px;padding:3px 6px;display:inline"
+                                   value="@DiscountPct" min="0" max="100"
+                                   @oninput="e => OnDiscountPctInput(e.Value?.ToString())" />
+                            <span style="color:#888;font-size:12px">%</span>
+                        }
+                        else
+                        {
+                            <span style="color:#888;font-size:12px">Rs.</span>
+                            <input type="number" class="form-control" style="width:90px;padding:3px 6px;display:inline"
+                                   value="@DiscountAmt" min="0"
+                                   @oninput="e => OnDiscountAmtInput(e.Value?.ToString())" />
+                        }
+                        <button style="font-size:10px;padding:2px 8px;border-radius:4px;border:1px solid #555;background:transparent;color:#aaa;cursor:pointer"
+                                @onclick="ToggleDiscountMode">
+                            @(DiscountMode == "pct" ? "Switch to Rs." : "Switch to %")
+                        </button>
+                    </span>
                 </div>
-                @if (DiscountPct > 0) { <div class="totals-row" style="color:#ff9060"><span>Discount</span><span>- Rs. @DiscountAmt.ToString("N2")</span></div> }
+                @if (DiscountAmt > 0) { <div class="totals-row" style="color:#ff9060"><span>Discount @(DiscountMode=="pct"?$"({DiscountPct}%)":"")</span><span>- Rs. @DiscountAmt.ToString("N2")</span></div> }
                 <div class="totals-row grand"><span>Total</span><span>Rs. @Total.ToString("N2")</span></div>
                 <div class="totals-row profit"><span>Est. Profit</span><span>Rs. @CartProfit.ToString("N2")</span></div>
             </div>
@@ -178,14 +202,40 @@
     string? LastScanned;
     bool IsWalkIn=true, HasTrial=false, IsDoorstep=false, IsErr, BarcodeMsgIsError;
     DateTime TrialDate = DateTime.Today.AddDays(7);
-    decimal AmountPaid, DiscountPct, CustomerDue;
+    decimal AmountPaid, DiscountPct, DiscountAmt, CustomerDue;
+    string DiscountMode = "pct"; // "pct" or "amt"
     int SelOutletId;
 
     decimal Subtotal => Cart.Sum(x => x.Total);
-    decimal DiscountAmt => Subtotal * (DiscountPct / 100);
     decimal Total => Subtotal - DiscountAmt;
     decimal Balance => Total - AmountPaid;
     decimal CartProfit => Cart.Sum(x => x.Profit) - DiscountAmt;
+
+    void ToggleDiscountMode()
+    {
+        DiscountMode = DiscountMode == "pct" ? "amt" : "pct";
+        // recalculate the other field on switch
+        if (DiscountMode == "amt") DiscountAmt = Subtotal * (DiscountPct / 100);
+        else DiscountPct = Subtotal > 0 ? Math.Round(DiscountAmt / Subtotal * 100, 2) : 0;
+    }
+
+    void OnDiscountPctInput(string? val)
+    {
+        if (decimal.TryParse(val, out var v))
+        {
+            DiscountPct = Math.Clamp(v, 0, 100);
+            DiscountAmt = Subtotal * (DiscountPct / 100);
+        }
+    }
+
+    void OnDiscountAmtInput(string? val)
+    {
+        if (decimal.TryParse(val, out var v))
+        {
+            DiscountAmt = Math.Clamp(v, 0, Subtotal);
+            DiscountPct = Subtotal > 0 ? Math.Round(DiscountAmt / Subtotal * 100, 2) : 0;
+        }
+    }
 
     protected override async Task OnInitializedAsync()
     {
@@ -234,6 +284,7 @@
     }
 
     void ChangeQty(PosCartItem item, ChangeEventArgs e) => item.Quantity = int.TryParse(e.Value?.ToString(), out int q) ? Math.Max(1,q) : 1;
+    void ChangePrice(PosCartItem item, ChangeEventArgs e) { if (decimal.TryParse(e.Value?.ToString(), out decimal p) && p >= 0) item.Price = p; }
 
     async Task OnCustSearch(ChangeEventArgs e) { CustSearch=e.Value?.ToString()??""; CustResults=CustSearch.Length>=2?await CustomerSvc.SearchAsync(CustSearch):new(); }
 
@@ -244,7 +295,7 @@
         if (!Cart.Any()) { Msg="Cart is empty."; IsErr=true; return; }
         if (!IsWalkIn && SelCustomer==null) { Msg="Please select a customer."; IsErr=true; return; }
         var cartItems = Cart.Select(x => new CartItem { ProId=x.ProId,Name=x.Name,Price=x.Price,Cost=x.Cost,Quantity=x.Quantity,Notes=x.Notes }).ToList();
-        var inv = new Invoice { CustomerId=IsWalkIn?null:SelCustomer?.CustomerId, CustomerName=IsWalkIn?"Walk-In Customer":SelCustomer?.CustomerName??"", OutletId=SelOutletId>0?SelOutletId:null, IsDoorstep=IsDoorstep, PaymentType=SelPayment, DiscountPct=DiscountPct, AmountPayed=AmountPaid, TrialDate=HasTrial?TrialDate:null, InvoiceNotes=InvoiceNotes };
+        var inv = new Invoice { CustomerId=IsWalkIn?null:SelCustomer?.CustomerId, CustomerName=IsWalkIn?"Walk-In Customer":SelCustomer?.CustomerName??"", OutletId=SelOutletId>0?SelOutletId:null, IsDoorstep=IsDoorstep, PaymentType=SelPayment, DiscountPct=DiscountPct, DiscountAmount=DiscountAmt, AmountPayed=AmountPaid, TrialDate=HasTrial?TrialDate:null, InvoiceNotes=InvoiceNotes };
         try
         {
             var newId = await InvoiceSvc.InsertAsync(inv, cartItems, IsWalkIn);
@@ -258,6 +309,6 @@
     {
         Cart.Clear(); SearchTxt=""; BarcodeInput=""; BarcodeMsg=""; CustSearch=""; SelCustomer=null; LastScanned=null;
         IsWalkIn=true; HasTrial=false; IsDoorstep=false; InvoiceNotes="";
-        SelPayment=PaymentTypes.FirstOrDefault()?.TypeName??"Cash"; AmountPaid=0; DiscountPct=0; CustomerDue=0; SelOutletId=0;
+        SelPayment=PaymentTypes.FirstOrDefault()?.TypeName??"Cash"; AmountPaid=0; DiscountPct=0; DiscountAmt=0; DiscountMode="pct"; CustomerDue=0; SelOutletId=0;
     }
 }
