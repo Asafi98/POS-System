@@ -22,6 +22,7 @@ public class InvoiceService
                    i.balance AS Balance, i.trial_date AS TrialDate,
                    i.invoice_date AS InvoiceDate, i.invoice_notes AS InvoiceNotes,
                    i.created_by AS CreatedBy, i.is_void AS IsVoid,
+                   IFNULL(i.invoice_type,'Sale') AS InvoiceType,
                    (SELECT COUNT(*) FROM invoice_items ii WHERE ii.invoice_id=i.invoice_id) AS ItemCount
             FROM invoices i
             LEFT JOIN outlets o ON i.outlet_id=o.outlet_id
@@ -29,6 +30,68 @@ public class InvoiceService
             ORDER BY i.invoice_date DESC, i.invoice_id DESC",
             new { s = start, e = end });
         return r.ToList();
+    }
+
+    // Creates a Recovery Payment invoice — gets its own invoice number, can be voided
+    public async Task<int> InsertRecoveryAsync(int customerId, string customerName, decimal amount,
+        string paymentMethod, int? linkedInvoiceId, string? notes, string? createdBy)
+    {
+        using var conn = _db.CreateConnection();
+        await conn.OpenAsync();
+        using var tx = await conn.BeginTransactionAsync();
+        try
+        {
+            // Insert a zero-balance invoice of type Recovery
+            await conn.ExecuteAsync(@"
+                INSERT INTO invoices(customerid, customername, payment_type, subtotal,
+                    discount_pct, discount_amount, total_amount, amount_payed,
+                    balance, invoice_date, invoice_notes, created_by, invoice_type)
+                VALUES(@cid, @cname, @payMethod, @amt,
+                    0, 0, @amt, @amt,
+                    0, @today, @notes, @createdBy, 'Recovery')",
+                new
+                {
+                    cid       = customerId,
+                    cname     = customerName,
+                    payMethod = paymentMethod,
+                    amt       = amount,
+                    today     = DateTime.Today,
+                    notes     = notes ?? (object)DBNull.Value,
+                    createdBy = createdBy ?? (object)DBNull.Value
+                }, tx);
+
+            int newId = await conn.QuerySingleAsync<int>("SELECT LAST_INSERT_ID()", transaction: tx);
+
+            // Reduce balance on the linked invoice if provided
+            if (linkedInvoiceId.HasValue)
+            {
+                await conn.ExecuteAsync(@"
+                    UPDATE invoices
+                    SET amount_payed = amount_payed + @amt,
+                        balance      = GREATEST(0, balance - @amt)
+                    WHERE invoice_id = @iid",
+                    new { amt = amount, iid = linkedInvoiceId.Value }, tx);
+            }
+
+            // Also insert into customer_payments for the payments history tab
+            await conn.ExecuteAsync(@"
+                INSERT INTO customer_payments(customerid, invoice_id, amount_received,
+                    payment_date, payment_method, payment_notes)
+                VALUES(@cid, @iid, @amt, @today, @payMethod, @notes)",
+                new
+                {
+                    cid       = customerId,
+                    iid       = linkedInvoiceId ?? (object)DBNull.Value,
+                    amt       = amount,
+                    today     = DateTime.Today,
+                    payMethod = paymentMethod,
+                    notes     = notes ?? (object)DBNull.Value
+                }, tx);
+
+            await tx.CommitAsync();
+            return newId;
+        }
+        catch { await tx.RollbackAsync(); throw; }
     }
 
     public async Task<Invoice?> GetByIdAsync(int id)
@@ -56,7 +119,8 @@ public class InvoiceService
             SELECT item_id AS ItemId, invoice_id AS InvoiceId, pro_id AS ProId,
                    product_name AS ProductName, product_cost AS ProductCost,
                    unit_price AS UnitPrice, quantity AS Quantity,
-                   line_total AS LineTotal, line_profit AS LineProfit,
+                   (unit_price * quantity) AS LineTotal,
+                   ((unit_price - product_cost) * quantity) AS LineProfit,
                    item_notes AS ItemNotes
             FROM invoice_items WHERE invoice_id=@id", new { id = invoiceId });
         return r.ToList();
@@ -87,7 +151,7 @@ public class InvoiceService
         try
         {
             decimal subtotal  = cartItems.Sum(x => x.Total);
-            decimal discAmt   = subtotal * (inv.DiscountPct / 100);
+            decimal discAmt   = inv.DiscountAmount > 0 ? inv.DiscountAmount : subtotal * (inv.DiscountPct / 100);
             decimal total     = subtotal - discAmt;
             decimal balance   = total - inv.AmountPayed;
 
@@ -160,6 +224,39 @@ public class InvoiceService
                         INSERT INTO order_items(order_id, pro_id, product_name, quantity)
                         VALUES(@oid, @pid, @pname, @qty)",
                         new { oid = orderId, pid = item.ProId, pname = item.Name, qty = item.Quantity }, tx);
+                }
+            }
+            else
+            {
+                // No trial date — still create an order if any item is unstitched/stitching
+                var stitchingKeywords = new[] { "unstitched", "fabric", "cloth", "kapra", "suit", "kameez",
+                                                 "sherwani", "shalwar", "blazer", "coat", "trouser", "pant",
+                                                 "shirt", "waistcoat" };
+                bool hasStitchingItem = cartItems.Any(c =>
+                    stitchingKeywords.Any(k => c.Name.Contains(k, StringComparison.OrdinalIgnoreCase)));
+
+                if (hasStitchingItem)
+                {
+                    await conn.ExecuteAsync(@"
+                        INSERT INTO orders(invoice_id, customerid, customername, outlet_id, order_status)
+                        VALUES(@iid, @cid, @cname, @oid, 'Pending')",
+                        new
+                        {
+                            iid   = newInvoiceId,
+                            cid   = inv.CustomerId,
+                            cname = inv.CustomerName,
+                            oid   = inv.OutletId
+                        }, tx);
+
+                    int orderId = await conn.QuerySingleAsync<int>("SELECT LAST_INSERT_ID()", transaction: tx);
+
+                    foreach (var item in cartItems)
+                    {
+                        await conn.ExecuteAsync(@"
+                            INSERT INTO order_items(order_id, pro_id, product_name, quantity)
+                            VALUES(@oid, @pid, @pname, @qty)",
+                            new { oid = orderId, pid = item.ProId, pname = item.Name, qty = item.Quantity }, tx);
+                    }
                 }
             }
 
