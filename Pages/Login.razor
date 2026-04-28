@@ -9,7 +9,7 @@
             <span style="font-size:48px">🏪</span>
             <h1>Husna Aijaz</h1>
             <p>Point of Sale System</p>
-           <p> For More Info Contact 0331-2296939 </p>
+            <p>For More Info Contact 0331-2296939</p>
         </div>
 
         @if (!string.IsNullOrEmpty(ErrorMsg))
@@ -32,7 +32,7 @@
         </button>
 
         <p style="text-align:center;margin-top:16px;font-size:12px;color:#444">
-            Please enter correct Username & Password 
+            Please enter correct Username &amp; Password
         </p>
     </div>
 </div>
@@ -53,7 +53,17 @@
         var ok = await AuthSvc.LoginAsync(Username, Password);
         IsLoading = false;
         if (ok)
-            Nav.NavigateTo("/");
+        {
+            // Redirect Admin/Manager to Dashboard; others to POS or first allowed page
+            if (AuthSvc.LoggedInRole == "Admin" || AuthSvc.LoggedInRole == "Manager")
+                Nav.NavigateTo("/", forceLoad: false);
+            else if (AuthSvc.CanAccess("/pos"))
+                Nav.NavigateTo("/pos", forceLoad: false);
+            else if (AuthSvc.AllowedPages.Any())
+                Nav.NavigateTo(AuthSvc.AllowedPages.First(), forceLoad: false);
+            else
+                Nav.NavigateTo("/invoices", forceLoad: false);
+        }
         else
             ErrorMsg = "Invalid Username or Password!";
     }
