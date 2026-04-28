@@ -70,6 +70,34 @@ textarea.form-control { resize: vertical; min-height: 70px; }
 .pos-right { display: flex; flex-direction: column; gap: 12px; overflow-y: auto; }
 .cart-table { flex: 1; overflow-y: auto; }
 
+@media (max-width: 1200px) {
+    .pos-layout { grid-template-columns: 1fr 320px; }
+    .pos-right { gap: 10px; }
+}
+
+@media (max-width: 992px) {
+    .pos-layout { height: auto; grid-template-columns: 1fr; gap: 12px; }
+    .pos-right { flex-direction: row; flex-wrap: wrap; overflow-y: visible; }
+    .pos-right .card { flex: 1; min-width: 250px; }
+}
+
+@media (max-width: 768px) {
+    .sidebar { width: 60px; min-width: 60px; }
+    .nav-links li a { padding: 12px 8px; justify-content: center; }
+    .nav-links li a span { display: none; }
+    .nav-section { display: none; }
+    .main-content { padding: 16px 12px; }
+    .page-header h1 { font-size: 18px; }
+    .stat-grid { grid-template-columns: repeat(2,1fr); }
+    .form-row.cols-4 { grid-template-columns: repeat(2,1fr); }
+    .form-row.cols-3 { grid-template-columns: 1fr; }
+    .form-row.cols-2 { grid-template-columns: 1fr; }
+    .table-wrap { font-size: 11px; }
+    table { font-size: 11px; }
+    tbody td { padding: 6px 8px; }
+    thead th { padding: 6px 8px; }
+}
+
 .totals-block { background: rgb(28,33,40); border-radius: 8px; padding: 14px; }
 .totals-row { display: flex; justify-content: space-between; padding: 5px 0; color: #888; font-size: 13px; }
 .totals-row.grand { color: #ffd12c; font-size: 18px; font-weight: 700; border-top: 1px solid rgba(255,255,255,0.08); margin-top: 8px; padding-top: 10px; }
@@ -206,3 +234,31 @@ textarea.form-control { resize: vertical; min-height: 70px; }
     transition: all 0.15s;
 }
 .btn-print:hover { background: #60aaff; color: #fff; }
+
+/* ============ RESPONSIVE TABLES ============ */
+@media (max-width: 640px) {
+    table { font-size: 10px; }
+    thead th { padding: 4px 6px; font-size: 9px; }
+    tbody td { padding: 4px 6px; }
+    .table-wrap { margin: -20px -20px 0 -20px; }
+    
+    .modal-box { max-width: 95vw !important; }
+    .card { padding: 12px; margin-bottom: 12px; }
+    
+    .form-row { gap: 8px; }
+    .form-row.cols-2 { grid-template-columns: 1fr; }
+    .form-row.cols-3 { grid-template-columns: 1fr; }
+    .form-row.cols-4 { grid-template-columns: 1fr; }
+    
+    .btn { padding: 6px 12px; font-size: 12px; }
+    .btn-sm { padding: 4px 8px; font-size: 11px; }
+    
+    .stat-grid { grid-template-columns: repeat(2,1fr); gap: 8px; }
+    .stat-card { padding: 12px 14px; }
+    .stat-value { font-size: 18px; }
+    .stat-label { font-size: 9px; }
+    
+    .modal-body { max-height: 70vh; }
+    .info-row { gap: 4px; }
+    .lbl { min-width: 60px; }
+}

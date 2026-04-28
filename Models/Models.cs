@@ -152,6 +152,7 @@ public class Invoice
     public string? CreatedBy { get; set; }
     public bool IsVoid { get; set; }
     public int ItemCount { get; set; }
+    public string InvoiceType { get; set; } = "Sale"; // Sale | Recovery
 }
 
 public class InvoiceItem
@@ -182,6 +183,22 @@ public class Order
     public string? OrderNotes { get; set; }
     public DateTime CreatedAt { get; set; }
     public List<OrderItem> Items { get; set; } = new();
+
+    // Computed helpers — populated after items are loaded
+    public string ItemsSummary =>
+        Items.Any()
+            ? string.Join(", ", Items.Select(i => $"{i.ProductName} ×{i.Quantity}"))
+            : "—";
+
+    private static readonly HashSet<string> UnstitchedKeywords =
+        new(StringComparer.OrdinalIgnoreCase) { "unstitched", "fabric", "cloth", "kapra" };
+
+    public bool HasUnstitched =>
+        Items.Any(i =>
+            (i.ProCat != null && UnstitchedKeywords.Any(k => i.ProCat.Contains(k, StringComparison.OrdinalIgnoreCase))) ||
+            UnstitchedKeywords.Any(k =>
+                i.ProductName.Contains(k, StringComparison.OrdinalIgnoreCase) ||
+                (i.ItemNotes ?? "").Contains(k, StringComparison.OrdinalIgnoreCase)));
 }
 
 public class OrderItem
@@ -190,6 +207,7 @@ public class OrderItem
     public int OrderId { get; set; }
     public int? ProId { get; set; }
     public string ProductName { get; set; } = "";
+    public string? ProCat { get; set; }
     public int Quantity { get; set; } = 1;
     public string? ItemNotes { get; set; }
 }
@@ -432,10 +450,14 @@ public class DailyReportData
 {
     public DateTime StartDate { get; set; }
     public DateTime EndDate   { get; set; }
-    public List<Invoice>         Invoices  { get; set; } = new();
-    public List<Order>           Orders    { get; set; } = new();
-    public List<Expense>         Expenses  { get; set; } = new();
-    public List<CustomerPayment> Payments  { get; set; } = new();
+    public List<Invoice>         Invoices     { get; set; } = new();
+    public List<Order>           Orders       { get; set; } = new();
+    public List<Expense>         Expenses     { get; set; } = new();
+    public List<CustomerPayment> Payments     { get; set; } = new();
+    // invoice_id → list of items (populated by ReportService)
+    public Dictionary<int, List<InvoiceItem>> InvoiceItems { get; set; } = new();
+    // order_id → list of items (populated by ReportService)
+    public Dictionary<int, List<OrderItem>>   OrderItems   { get; set; } = new();
     public decimal TotalSales             { get; set; }
     public decimal TotalExpenses          { get; set; }
     public decimal TotalPaymentsReceived  { get; set; }

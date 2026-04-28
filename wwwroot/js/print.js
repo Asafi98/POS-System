@@ -1,4 +1,20 @@
 /**
+ * attachResizeListener - Tracks window resize and notifies Blazor components
+ */
+window.attachResizeListener = function (dotnetRef) {
+    let resizeTimeout;
+    window.addEventListener('resize', () => {
+        clearTimeout(resizeTimeout);
+        resizeTimeout = setTimeout(() => {
+            const width = window.innerWidth;
+            dotnetRef.invokeMethodAsync('OnWindowResize', width);
+        }, 150);
+    });
+    // Initial call
+    dotnetRef.invokeMethodAsync('OnWindowResize', window.innerWidth);
+};
+
+/**
  * printReport(elementId)
  * Opens a clean, professionally formatted print window for any report section.
  * Reads the live DOM from the Blazor component and rebuilds it in a

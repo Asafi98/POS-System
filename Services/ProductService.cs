@@ -99,7 +99,7 @@ public class StockService
                    p.pro_cat AS Category, o.outlet_name AS OutletName,
                    IFNULL(s.outlet_id, 0) AS OutletId,
                    s.quantity_in AS QuantityIn, s.quantity_sold AS QuantitySold,
-                   IFNULL(s.quantity_current, 0) AS QuantityCurrent,
+                   (s.quantity_in - s.quantity_sold) AS QuantityCurrent,
                    s.reorder_level AS ReorderLevel, s.last_updated AS LastUpdated
             FROM stocks s
             JOIN products p ON s.pro_id=p.pro_id
@@ -117,13 +117,13 @@ public class StockService
                    p.pro_cat AS Category, o.outlet_name AS OutletName,
                    IFNULL(s.outlet_id, 0) AS OutletId,
                    s.quantity_in AS QuantityIn, s.quantity_sold AS QuantitySold,
-                   IFNULL(s.quantity_current, 0) AS QuantityCurrent,
+                   (s.quantity_in - s.quantity_sold) AS QuantityCurrent,
                    s.reorder_level AS ReorderLevel, s.last_updated AS LastUpdated
             FROM stocks s
             JOIN products p ON s.pro_id=p.pro_id
             LEFT JOIN outlets o ON s.outlet_id=o.outlet_id
-            WHERE IFNULL(s.quantity_current, 0) <= s.reorder_level
-            ORDER BY s.quantity_current ASC");
+            WHERE (s.quantity_in - s.quantity_sold) <= s.reorder_level
+            ORDER BY (s.quantity_in - s.quantity_sold) ASC");
         return r.ToList();
     }
 

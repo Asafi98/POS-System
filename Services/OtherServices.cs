@@ -50,10 +50,13 @@ public class OrderService
     {
         using var conn = _db.CreateConnection();
         var r = await conn.QueryAsync<OrderItem>(@"
-            SELECT order_item_id AS OrderItemId, order_id AS OrderId,
-                   pro_id AS ProId, product_name AS ProductName,
-                   quantity AS Quantity, item_notes AS ItemNotes
-            FROM order_items WHERE order_id=@id", new { id = orderId });
+            SELECT oi.order_item_id AS OrderItemId, oi.order_id AS OrderId,
+                   oi.pro_id AS ProId, oi.product_name AS ProductName,
+                   IFNULL(p.pro_cat, '') AS ProCat,
+                   oi.quantity AS Quantity, oi.item_notes AS ItemNotes
+            FROM order_items oi
+            LEFT JOIN products p ON oi.pro_id = p.pro_id
+            WHERE oi.order_id=@id", new { id = orderId });
         return r.ToList();
     }
 
@@ -63,6 +66,44 @@ public class OrderService
         await conn.ExecuteAsync(
             "UPDATE orders SET order_status=@s, updated_at=NOW() WHERE order_id=@id",
             new { s = status, id = orderId });
+    }
+
+    // Loads all orders with their items pre-populated (for Orders page)
+    public async Task<List<Order>> GetAllWithItemsAsync()
+    {
+        using var conn = _db.CreateConnection();
+
+        var orders = (await conn.QueryAsync<Order>(@"
+            SELECT o.order_id AS OrderId, o.invoice_id AS InvoiceId,
+                   o.customerid AS CustomerId, o.customername AS CustomerName,
+                   o.outlet_id AS OutletId, ol.outlet_name AS OutletName,
+                   o.order_status AS OrderStatus, o.trial_date AS TrialDate,
+                   o.delivery_date AS DeliveryDate, o.order_notes AS OrderNotes,
+                   o.created_at AS CreatedAt
+            FROM orders o
+            LEFT JOIN outlets ol ON o.outlet_id = ol.outlet_id
+            ORDER BY COALESCE(o.delivery_date, o.created_at) ASC")).ToList();
+
+        if (!orders.Any()) return orders;
+
+        var orderIds = orders.Select(o => o.OrderId).ToList();
+        var allItems = (await conn.QueryAsync<OrderItem>(@"
+            SELECT oi.order_item_id AS OrderItemId, oi.order_id AS OrderId,
+                   oi.pro_id AS ProId, oi.product_name AS ProductName,
+                   IFNULL(p.pro_cat, '') AS ProCat,
+                   oi.quantity AS Quantity, oi.item_notes AS ItemNotes
+            FROM order_items oi
+            LEFT JOIN products p ON oi.pro_id = p.pro_id
+            WHERE oi.order_id IN @ids",
+            new { ids = orderIds })).ToList();
+
+        var itemsMap = allItems.GroupBy(i => i.OrderId)
+                               .ToDictionary(g => g.Key, g => g.ToList());
+
+        foreach (var o in orders)
+            o.Items = itemsMap.TryGetValue(o.OrderId, out var items) ? items : new();
+
+        return orders;
     }
 }
 
@@ -688,12 +729,12 @@ public class DashboardService
         return new DashboardStats
         {
             TotalSales    = await conn.QuerySingleAsync<decimal>("SELECT IFNULL(SUM(total_amount),0) FROM invoices WHERE is_void=0"),
-            TotalProfit   = await conn.QuerySingleAsync<decimal>("SELECT IFNULL(SUM(line_profit),0) FROM fact_sales"),
+            TotalProfit   = await conn.QuerySingleAsync<decimal>("SELECT IFNULL(SUM((ii.unit_price - ii.product_cost) * ii.quantity),0) FROM invoice_items ii JOIN invoices i ON ii.invoice_id=i.invoice_id WHERE i.is_void=0"),
             TotalCustomers= await conn.QuerySingleAsync<int>("SELECT COUNT(*) FROM customer WHERE is_active=1"),
-            PendingOrdersCount = await conn.QuerySingleAsync<int>("SELECT COUNT(*) FROM orders WHERE order_status NOT IN ('Delivered','Cancelled') AND DATEDIFF(delivery_date,CURDATE())<=7 AND delivery_date>=CURDATE()"),
-            LowStockCount = await conn.QuerySingleAsync<int>("SELECT COUNT(*) FROM stocks WHERE IFNULL(quantity_current,0)<=reorder_level"),
+            PendingOrdersCount = await conn.QuerySingleAsync<int>("SELECT COUNT(*) FROM orders WHERE order_status NOT IN ('Delivered','Cancelled') AND (delivery_date IS NULL OR DATEDIFF(delivery_date,CURDATE())<=7)"),
+            LowStockCount = await conn.QuerySingleAsync<int>("SELECT COUNT(*) FROM stocks WHERE (quantity_in - quantity_sold) <= reorder_level"),
             TotalOutstandingFromCustomers = await conn.QuerySingleAsync<decimal>("SELECT IFNULL(SUM(balance),0) FROM invoices WHERE balance>0 AND is_void=0"),
-            TotalOutstandingToVendors     = await conn.QuerySingleAsync<decimal>("SELECT IFNULL(SUM(IFNULL(balance,0)),0) FROM vendors WHERE IFNULL(balance,0)>0 AND is_active=1"),
+            TotalOutstandingToVendors     = await conn.QuerySingleAsync<decimal>("SELECT IFNULL(SUM(total_amount_due - total_amount_paid),0) FROM vendors WHERE (total_amount_due - total_amount_paid)>0 AND is_active=1"),
             TodayInvoices = await conn.QuerySingleAsync<int>("SELECT COUNT(*) FROM invoices WHERE invoice_date=@t AND is_void=0", new { t = today }),
             TodaySales    = await conn.QuerySingleAsync<decimal>("SELECT IFNULL(SUM(total_amount),0) FROM invoices WHERE invoice_date=@t AND is_void=0", new { t = today })
         };
@@ -703,17 +744,20 @@ public class DashboardService
     {
         using var conn = _db.CreateConnection();
         var r = await conn.QueryAsync<DailySales>(@"
-            SELECT sale_date AS SaleDate, DAY(sale_date) AS SaleDay,
-                   outlet_name AS OutletName,
-                   COUNT(DISTINCT invoice_id) AS TotalInvoices,
-                   SUM(quantity_sold) AS TotalUnits,
-                   SUM(line_revenue) AS GrossRevenue,
-                   SUM(line_profit) AS GrossProfit,
-                   SUM(discount_amount) AS TotalDiscounts
-            FROM fact_sales
-            WHERE MONTH(sale_date)=@m AND YEAR(sale_date)=@y
-            GROUP BY sale_date, DAY(sale_date), outlet_name
-            ORDER BY sale_date",
+            SELECT i.invoice_date AS SaleDate,
+                   DAY(i.invoice_date) AS SaleDay,
+                   o.outlet_name AS OutletName,
+                   COUNT(DISTINCT i.invoice_id) AS TotalInvoices,
+                   IFNULL(SUM(ii.quantity),0) AS TotalUnits,
+                   IFNULL(SUM(i.total_amount),0) AS GrossRevenue,
+                   IFNULL(SUM((ii.unit_price - ii.product_cost) * ii.quantity),0) AS GrossProfit,
+                   IFNULL(SUM(i.discount_amount),0) AS TotalDiscounts
+            FROM invoices i
+            LEFT JOIN invoice_items ii ON i.invoice_id = ii.invoice_id
+            LEFT JOIN outlets o ON i.outlet_id = o.outlet_id
+            WHERE MONTH(i.invoice_date)=@m AND YEAR(i.invoice_date)=@y AND i.is_void=0
+            GROUP BY i.invoice_date, DAY(i.invoice_date), o.outlet_name
+            ORDER BY i.invoice_date",
             new { m = month, y = year });
         return r.ToList();
     }
@@ -722,12 +766,16 @@ public class DashboardService
     {
         using var conn = _db.CreateConnection();
         var r = await conn.QueryAsync<TopProduct>($@"
-            SELECT product_name AS ProductName, category_name AS Category,
-                   SUM(quantity_sold) AS TotalSold,
-                   SUM(line_revenue)  AS TotalRevenue,
-                   SUM(line_profit)   AS TotalProfit
-            FROM fact_sales
-            GROUP BY product_name, category_name
+            SELECT ii.product_name AS ProductName,
+                   IFNULL(p.pro_cat,'—') AS Category,
+                   SUM(ii.quantity) AS TotalSold,
+                   SUM(ii.unit_price * ii.quantity) AS TotalRevenue,
+                   SUM((ii.unit_price - ii.product_cost) * ii.quantity) AS TotalProfit
+            FROM invoice_items ii
+            JOIN invoices i ON ii.invoice_id = i.invoice_id
+            LEFT JOIN products p ON ii.pro_id = p.pro_id
+            WHERE i.is_void=0
+            GROUP BY ii.product_name, p.pro_cat
             ORDER BY TotalSold DESC
             LIMIT @n", new { n = topN });
         return r.ToList();
@@ -737,13 +785,15 @@ public class DashboardService
     {
         using var conn = _db.CreateConnection();
         var r = await conn.QueryAsync<DailySales>(@"
-            SELECT outlet_name AS OutletName,
-                   SUM(line_revenue) AS GrossRevenue,
-                   SUM(line_profit)  AS GrossProfit,
-                   COUNT(DISTINCT invoice_id) AS TotalInvoices
-            FROM fact_sales
-            WHERE MONTH(sale_date)=@m AND YEAR(sale_date)=@y
-            GROUP BY outlet_name",
+            SELECT IFNULL(o.outlet_name,'—') AS OutletName,
+                   SUM(i.total_amount) AS GrossRevenue,
+                   SUM((ii.unit_price - ii.product_cost) * ii.quantity) AS GrossProfit,
+                   COUNT(DISTINCT i.invoice_id) AS TotalInvoices
+            FROM invoices i
+            LEFT JOIN invoice_items ii ON i.invoice_id = ii.invoice_id
+            LEFT JOIN outlets o ON i.outlet_id = o.outlet_id
+            WHERE MONTH(i.invoice_date)=@m AND YEAR(i.invoice_date)=@y AND i.is_void=0
+            GROUP BY o.outlet_name",
             new { m = month, y = year });
         return r.ToList();
     }
@@ -807,6 +857,53 @@ public class ReportService
             ORDER BY cp.payment_date",
             new { s = start, e = end })).ToList();
 
+        // Fetch all invoice line items for the period in a single query
+        Dictionary<int, List<InvoiceItem>> invoiceItems = new();
+        if (invoices.Count > 0)
+        {
+            var ids = invoices.Select(i => i.InvoiceId).ToList();
+            var allItems = (await conn.QueryAsync<InvoiceItem>(@"
+                SELECT item_id AS ItemId, invoice_id AS InvoiceId,
+                       pro_id AS ProId, product_name AS ProductName,
+                       unit_price AS UnitPrice, quantity AS Quantity,
+                       (unit_price * quantity) AS LineTotal,
+                       ((unit_price - product_cost) * quantity) AS LineProfit,
+                       item_notes AS ItemNotes
+                FROM invoice_items
+                WHERE invoice_id IN @ids
+                ORDER BY invoice_id, item_id",
+                new { ids })).ToList();
+
+            invoiceItems = allItems
+                .GroupBy(x => x.InvoiceId)
+                .ToDictionary(g => g.Key, g => g.ToList());
+        }
+
+        // Fetch all order items for the period
+        Dictionary<int, List<OrderItem>> orderItems = new();
+        if (orders.Count > 0)
+        {
+            var oids = orders.Select(o => o.OrderId).ToList();
+            var allOrderItems = (await conn.QueryAsync<OrderItem>(@"
+                SELECT oi.order_item_id AS OrderItemId, oi.order_id AS OrderId,
+                       oi.pro_id AS ProId, oi.product_name AS ProductName,
+                       IFNULL(p.pro_cat, '') AS ProCat,
+                       oi.quantity AS Quantity, oi.item_notes AS ItemNotes
+                FROM order_items oi
+                LEFT JOIN products p ON oi.pro_id = p.pro_id
+                WHERE oi.order_id IN @ids
+                ORDER BY oi.order_id, oi.order_item_id",
+                new { ids = oids })).ToList();
+
+            orderItems = allOrderItems
+                .GroupBy(x => x.OrderId)
+                .ToDictionary(g => g.Key, g => g.ToList());
+
+            // Also hydrate Items on each Order so HasUnstitched works
+            foreach (var o in orders)
+                o.Items = orderItems.TryGetValue(o.OrderId, out var oi) ? oi : new();
+        }
+
         return new DailyReportData
         {
             StartDate             = start,
@@ -815,6 +912,8 @@ public class ReportService
             Orders                = orders,
             Expenses              = expenses,
             Payments              = payments,
+            InvoiceItems          = invoiceItems,
+            OrderItems            = orderItems,
             TotalSales            = invoices.Sum(x => x.TotalAmount),
             TotalExpenses         = expenses.Sum(x => x.ExpenseAmount),
             TotalPaymentsReceived = invoices.Sum(x => x.AmountPayed) + payments.Sum(x => x.AmountReceived)
