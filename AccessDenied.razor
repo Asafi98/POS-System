@@ -1,0 +1,362 @@
+@page "/invoices"
+@inject InvoiceService InvoiceSvc
+@inject CustomerService CustomerSvc
+@inject LookupService LookupSvc
+@inject IJSRuntime JS
+
+<div class="page-header">
+    <h1>📄 Invoices</h1>
+    <p>Search, view and manage all invoices</p>
+</div>
+
+@if (!string.IsNullOrEmpty(Msg)) { <div class="alert @(IsErr?"alert-error":"alert-success")">@Msg</div> }
+
+<div class="card">
+    <div class="form-row cols-4">
+        <div class="form-group"><label>From Date</label><input type="date" class="form-control" @bind="StartDate" /></div>
+        <div class="form-group"><label>To Date</label><input type="date" class="form-control" @bind="EndDate" /></div>
+        <div class="form-group">
+            <label>Outlet</label>
+            <select class="form-control" @onchange="e => FilterOutlet = e.Value?.ToString() ?? string.Empty">
+                <option value="">All Outlets</option>
+                @foreach (var o in Outlets) { <option value="@o.OutletName">@o.OutletName</option> }
+            </select>
+        </div>
+        <div class="form-group" style="display:flex;align-items:flex-end;gap:8px">
+            <button class="btn btn-primary" style="flex:1" @onclick="Search">Search</button>
+            <button class="btn btn-ghost" @onclick="() => ShowRecovery = true">💳 Record Payment</button>
+            <button class="btn-print" @onclick='() => JS.InvokeVoidAsync("printElement","invoicesPrintArea")'>🖨️</button>
+        </div>
+    </div>
+</div>
+
+<div class="card" id="invoicesPrintArea">
+    <div style="font-size:12px;color:#666;margin-bottom:10px">
+        @Filtered.Count invoices — Total: <strong style="color:#ffd12c">Rs. @Filtered.Sum(x=>x.TotalAmount).ToString("N2")</strong>
+    </div>
+    <div class="table-wrap">
+        <table>
+            <thead><tr><th>ID</th><th>Date</th><th>Type</th><th>Customer</th><th>Outlet</th><th>Payment</th><th>Total</th><th>Paid</th><th>Balance</th><th>Items</th><th>Actions</th></tr></thead>
+            <tbody>
+                @foreach (var inv in Filtered)
+                {
+                    var i = inv;
+                    <tr style="@(i.IsVoid?"opacity:0.4":"")">
+                        <td>#@i.InvoiceId</td>
+                        <td>@i.InvoiceDate.ToString("dd MMM yy")</td>
+                        <td>
+                            @if (i.InvoiceType == "Recovery")
+                            { <span class="badge badge-success">💳 Recovery</span> }
+                            else
+                            { <span class="badge badge-info">🛒 Sale</span> }
+                        </td>
+                        <td>@i.CustomerName @(i.IsDoorstep?"🏠":"")</td>
+                        <td>@(i.OutletName ?? "—")</td>
+                        <td><span class="badge badge-info">@i.PaymentType</span></td>
+                        <td style="font-weight:600">Rs. @i.TotalAmount.ToString("N2")</td>
+                        <td>Rs. @i.AmountPayed.ToString("N2")</td>
+                        <td style="color:@(i.Balance<=0?"#25c850":"#ff6060");font-weight:600">Rs. @i.Balance.ToString("N2")</td>
+                        <td><span class="badge badge-purple">@i.ItemCount</span></td>
+                        <td style="white-space:nowrap">
+                            <button class="btn btn-ghost btn-sm" @onclick="() => ViewInvoice(i)">View</button>
+                            @if (!i.IsVoid) { <button class="btn btn-danger btn-sm" @onclick="() => VoidInvoice(i.InvoiceId)">Void</button> }
+                            else { <span class="badge badge-danger">Voided</span> }
+                        </td>
+                    </tr>
+                }
+                @if (!Filtered.Any()) { <tr><td colspan="11" style="text-align:center;color:#555;padding:24px">No invoices found.</td></tr> }
+            </tbody>
+        </table>
+    </div>
+</div>
+
+@if (SelInvoice != null)
+{
+    <div class="modal-overlay" @onclick="() => SelInvoice = null">
+        <div class="modal-box md" @onclick:stopPropagation>
+            <div class="modal-header">
+                <h2>Invoice #@SelInvoice.InvoiceId</h2>
+                <div style="display:flex;gap:8px">
+                    <button class="btn-print" @onclick="PrintInvoice">🖨️ Print</button>
+                    <button class="btn btn-ghost btn-sm" @onclick="() => SelInvoice = null">✕</button>
+                </div>
+            </div>
+            <div class="modal-body" id="invoiceDetailPrint">
+                <div class="form-row cols-2">
+                    <div>
+                        <div class="info-row"><span class="lbl">Customer</span><span class="val">@SelInvoice.CustomerName</span></div>
+                        <div class="info-row"><span class="lbl">Date</span><span class="val">@SelInvoice.InvoiceDate.ToString("dd MMM yyyy")</span></div>
+                        <div class="info-row"><span class="lbl">Outlet</span><span class="val">@(SelInvoice.OutletName ?? "—")</span></div>
+                        @if (SelInvoice.IsDoorstep) { <div class="info-row"><span class="lbl">Type</span><span class="val" style="color:#ffd12c">🏠 Door Step</span></div> }
+                    </div>
+                    <div>
+                        <div class="info-row"><span class="lbl">Invoice Type</span><span class="val">
+                            @if (SelInvoice.InvoiceType == "Recovery") 
+                            { <span class="badge badge-success">💳 Payment Recovery</span> }
+                            else 
+                            { <span class="badge badge-info">🛒 Sale</span> }
+                        </span></div>
+                        <div class="info-row"><span class="lbl">Payment</span><span class="val">@SelInvoice.PaymentType</span></div>
+                        @if (SelInvoice.TrialDate.HasValue) { <div class="info-row"><span class="lbl">Trial Date</span><span class="val">@SelInvoice.TrialDate.Value.ToString("dd MMM yyyy")</span></div> }
+                        @if (SelInvoice.CreatedBy != null) { <div class="info-row"><span class="lbl">Created By</span><span class="val">@SelInvoice.CreatedBy</span></div> }
+                    </div>
+                </div>
+                @if (SelInvoice.InvoiceType == "Sale")
+                {
+                <div class="section-divider">Items</div>
+                <div class="table-wrap">
+                    <table>
+                        <thead><tr><th>Product</th><th>Price</th><th>Qty</th><th>Total</th><th>Profit</th></tr></thead>
+                        <tbody>
+                            @foreach (var item in SelItems)
+                            {
+                                <tr>
+                                    <td>@item.ProductName</td>
+                                    <td>Rs. @item.UnitPrice.ToString("N2")</td>
+                                    <td>@item.Quantity</td>
+                                    <td>Rs. @item.LineTotal.ToString("N2")</td>
+                                    <td style="color:#25c850">Rs. @item.LineProfit.ToString("N2")</td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+                }
+                <div class="section-divider">Summary</div>
+                <div class="totals-row"><span>Subtotal</span><span>Rs. @SelInvoice.Subtotal.ToString("N2")</span></div>
+                @if (SelInvoice.DiscountPct > 0) { <div class="totals-row" style="color:#ff9060"><span>Discount (@SelInvoice.DiscountPct%)</span><span>- Rs. @SelInvoice.DiscountAmount.ToString("N2")</span></div> }
+                <div class="totals-row grand"><span>Total</span><span>Rs. @SelInvoice.TotalAmount.ToString("N2")</span></div>
+                <div class="totals-row"><span>Paid</span><span>Rs. @SelInvoice.AmountPayed.ToString("N2")</span></div>
+                <div class="totals-row" style="color:@(SelInvoice.Balance<=0?"#25c850":"#ff6060")"><span>Balance</span><span>Rs. @SelInvoice.Balance.ToString("N2")</span></div>
+                @if (!string.IsNullOrEmpty(SelInvoice.InvoiceNotes)) { <div style="margin-top:10px;padding:8px;background:rgba(255,255,255,0.04);border-radius:6px;font-size:12px;color:#888">@SelInvoice.InvoiceNotes</div> }
+            </div>
+            <div class="modal-footer">
+                @if (!SelInvoice.IsVoid)
+                {
+                    <button class="btn btn-warning btn-sm" @onclick="ShowRefundModal">↩ Refund</button>
+                    <button class="btn btn-danger btn-sm" @onclick="() => VoidInvoice(SelInvoice.InvoiceId)">Void Invoice</button>
+                }
+                <button class="btn btn-ghost btn-sm" @onclick="() => SelInvoice = null">Close</button>
+            </div>
+        </div>
+    </div>
+}
+
+@if (ShowRefund && SelInvoice != null)
+{
+    <div class="modal-overlay" @onclick="() => ShowRefund = false">
+        <div class="modal-box sm" @onclick:stopPropagation>
+            <div class="modal-header"><h2>Refund — Invoice #@SelInvoice.InvoiceId</h2><button class="btn btn-ghost btn-sm" @onclick="() => ShowRefund = false">✕</button></div>
+            <div class="modal-body">
+                <p style="font-size:13px;color:#888;margin-bottom:14px">Select items to refund:</p>
+                @foreach (var item in SelItems)
+                {
+                    var it = item;
+                    <div style="display:flex;align-items:center;gap:10px;padding:8px 0;border-bottom:1px solid rgba(255,255,255,0.05)">
+                        <input type="checkbox" @bind="RefundChecked[it.ItemId]" />
+                        <span style="flex:1;font-size:13px">@it.ProductName x@(it.Quantity)</span>
+                        <span style="color:#ffd12c;font-size:13px">Rs. @it.LineTotal.ToString("N2")</span>
+                    </div>
+                }
+                <div class="form-group" style="margin-top:14px">
+                    <label>Reason</label>
+                    <input class="form-control" @bind="RefundReason" placeholder="Reason for refund..." />
+                </div>
+                <div style="color:#ffd12c;font-weight:700;font-size:14px;margin-top:8px">
+                    Refund Amount: Rs. @SelItems.Where(x => RefundChecked.ContainsKey(x.ItemId) && RefundChecked[x.ItemId]).Sum(x => x.LineTotal).ToString("N2")
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button class="btn btn-primary" @onclick="ProcessRefund">Process Refund</button>
+                <button class="btn btn-ghost" @onclick="() => ShowRefund = false">Cancel</button>
+            </div>
+        </div>
+    </div>
+}
+
+@* ── RECOVERY PAYMENT MODAL ── *@
+@if (ShowRecovery)
+{
+    <div class="modal-overlay" @onclick="() => ShowRecovery = false">
+        <div class="modal-box" style="max-width:500px" @onclick:stopPropagation>
+            <div class="modal-header">
+                <h2>💳 Record Customer Payment</h2>
+                <button class="btn btn-ghost btn-sm" @onclick="() => ShowRecovery = false">✕</button>
+            </div>
+            <div class="modal-body">
+                <div class="form-group">
+                    <label>Customer *</label>
+                    <div class="autocomplete-wrap">
+                        <input class="form-control" placeholder="Search customer name..."
+                               value="@RecCustSearch" @oninput="OnRecCustSearch" />
+                        @if (RecCustResults.Any())
+                        {
+                            <div class="autocomplete-list">
+                                @foreach (var c in RecCustResults)
+                                { var cust=c; <div class="autocomplete-item" @onclick="() => SelectRecCust(cust)">@cust.CustomerName — @cust.CustomerPhone</div> }
+                            </div>
+                        }
+                    </div>
+                    @if (RecCustomer != null)
+                    {
+                        <div style="margin-top:6px;padding:7px 10px;background:rgba(255,209,44,0.07);border-radius:6px;font-size:12px;color:#ffd12c">
+                            ✓ @RecCustomer.CustomerName
+                            @if (RecCustomerDue > 0) { <span style="color:#ff6060;margin-left:10px">Outstanding: Rs. @RecCustomerDue.ToString("N2")</span> }
+                        </div>
+                    }
+                </div>
+                <div class="form-group">
+                    <label>Amount Received (Rs.) *</label>
+                    <input type="number" class="form-control" @bind="RecAmount" min="0.01" step="0.01" placeholder="0.00" />
+                </div>
+                <div class="form-group">
+                    <label>Payment Method *</label>
+                    <select class="form-control" @bind="RecPayMethod">
+                        @foreach (var pt in PaymentTypesList) { <option value="@pt.TypeName">@pt.TypeName</option> }
+                    </select>
+                </div>
+                <div class="form-group">
+                    <label>Against Invoice # (optional)</label>
+                    <input type="number" class="form-control" @bind="RecLinkedInvoiceId" placeholder="Leave blank for general payment" />
+                </div>
+                <div class="form-group">
+                    <label>Notes (optional)</label>
+                    <textarea class="form-control" rows="2" @bind="RecNotes" placeholder="e.g. Balance recovery for suit order..."></textarea>
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button class="btn btn-primary" @onclick="ProcessRecovery">✓ Record Payment</button>
+                <button class="btn btn-ghost" @onclick="() => ShowRecovery = false">Cancel</button>
+            </div>
+        </div>
+    </div>
+}
+
+@code {
+    List<Invoice> All = new(), Filtered = new();
+    List<InvoiceItem> SelItems = new();
+    List<Outlet> Outlets = new();
+    List<PaymentTypeModel> PaymentTypesList = new();
+    Invoice? SelInvoice;
+    DateTime StartDate = DateTime.Today.AddDays(-30), EndDate = DateTime.Today;
+    string FilterOutlet = "", Msg = "", RefundReason = "";
+    bool IsErr, ShowRefund, ShowRecovery;
+    Dictionary<int, bool> RefundChecked = new();
+
+    // Recovery payment fields
+    string RecCustSearch = "", RecPayMethod = "Cash", RecNotes = "";
+    decimal RecAmount, RecCustomerDue;
+    int? RecLinkedInvoiceId;
+    Customer? RecCustomer;
+    List<Customer> RecCustResults = new();
+
+    protected override async Task OnInitializedAsync()
+    {
+        Outlets = await LookupSvc.GetOutletsAsync();
+        PaymentTypesList = await LookupSvc.GetPaymentTypesAsync();
+        if (PaymentTypesList.Any()) RecPayMethod = PaymentTypesList.First().TypeName;
+        await Search();
+    }
+
+    async Task Search()
+    {
+        All = await InvoiceSvc.GetByDateRangeAsync(StartDate, EndDate);
+        Filtered = string.IsNullOrEmpty(FilterOutlet) ? All : All.Where(x => x.OutletName == FilterOutlet).ToList();
+    }
+
+    async Task ViewInvoice(Invoice i)
+    {
+        SelInvoice = i;
+        SelItems = await InvoiceSvc.GetItemsAsync(i.InvoiceId);
+        RefundChecked = SelItems.ToDictionary(x => x.ItemId, x => false);
+    }
+
+    async Task VoidInvoice(int id)
+    {
+        try { await InvoiceSvc.VoidAsync(id); Msg = $"Invoice #{id} voided."; IsErr = false; SelInvoice = null; await Search(); }
+        catch (Exception ex) { Msg = ex.Message; IsErr = true; }
+    }
+
+    void ShowRefundModal() => ShowRefund = true;
+
+    async Task ProcessRefund()
+    {
+        var refundItems = SelItems.Where(x => RefundChecked.ContainsKey(x.ItemId) && RefundChecked[x.ItemId]).ToList();
+        if (!refundItems.Any()) { Msg = "Select at least one item."; IsErr = true; return; }
+        var amt = refundItems.Sum(x => x.LineTotal);
+        try
+        {
+            await InvoiceSvc.InsertRefundAsync(SelInvoice!.InvoiceId, amt, RefundReason, refundItems);
+            Msg = $"Refund of Rs. {amt:N2} processed."; IsErr = false;
+            ShowRefund = false; SelInvoice = null;
+        }
+        catch (Exception ex) { Msg = ex.Message; IsErr = true; }
+    }
+
+    async Task PrintInvoice()
+    {
+        if (SelInvoice == null) return;
+        var items = SelItems.Select(x => new {
+            productName = x.ProductName,
+            unitPrice   = x.UnitPrice,
+            quantity    = x.Quantity,
+            lineTotal   = x.LineTotal,
+            notes       = x.ItemNotes ?? ""
+        });
+        await JS.InvokeVoidAsync("printInvoice", new {
+            invoiceId      = SelInvoice.InvoiceId,
+            customerName   = SelInvoice.CustomerName,
+            outlet         = SelInvoice.OutletName ?? "",
+            invoiceDate    = SelInvoice.InvoiceDate.ToString("dd MMM yyyy"),
+            paymentType    = SelInvoice.PaymentType ?? "",
+            trialDate      = SelInvoice.TrialDate?.ToString("dd MMM yyyy") ?? "",
+            createdBy      = SelInvoice.CreatedBy ?? "",
+            isDoorstep     = SelInvoice.IsDoorstep,
+            invoiceType    = SelInvoice.InvoiceType,
+            subtotal       = SelInvoice.Subtotal,
+            discountPct    = SelInvoice.DiscountPct,
+            discountAmount = SelInvoice.DiscountAmount,
+            totalAmount    = SelInvoice.TotalAmount,
+            amountPayed    = SelInvoice.AmountPayed,
+            balance        = SelInvoice.Balance,
+            invoiceNotes   = SelInvoice.InvoiceNotes ?? "",
+            isVoid         = SelInvoice.IsVoid,
+            items          = System.Text.Json.JsonSerializer.Serialize(items)
+        });
+    }
+
+    // Recovery payment methods
+    async Task OnRecCustSearch(ChangeEventArgs e)
+    {
+        RecCustSearch = e.Value?.ToString() ?? "";
+        RecCustResults = RecCustSearch.Length >= 2 ? await CustomerSvc.SearchAsync(RecCustSearch) : new();
+    }
+
+    async Task SelectRecCust(Customer c)
+    {
+        RecCustomer = c;
+        RecCustSearch = c.CustomerName;
+        RecCustResults.Clear();
+        RecCustomerDue = await CustomerSvc.GetOutstandingBalanceAsync(c.CustomerId);
+    }
+
+    async Task ProcessRecovery()
+    {
+        if (RecCustomer == null) { Msg = "Select a customer."; IsErr = true; return; }
+        if (RecAmount <= 0) { Msg = "Enter an amount greater than 0."; IsErr = true; return; }
+        try
+        {
+            var newId = await InvoiceSvc.InsertRecoveryAsync(
+                RecCustomer.CustomerId, RecCustomer.CustomerName,
+                RecAmount, RecPayMethod, RecLinkedInvoiceId, RecNotes,
+                null /* createdBy - wire to AuthService if needed */);
+            Msg = $"✓ Payment Invoice #{newId} recorded — Rs. {RecAmount:N2} from {RecCustomer.CustomerName}.";
+            IsErr = false;
+            ShowRecovery = false;
+            RecCustomer = null; RecCustSearch = ""; RecAmount = 0; RecLinkedInvoiceId = null; RecNotes = "";
+            RecCustomerDue = 0;
+            await Search();
+        }
+        catch (Exception ex) { Msg = ex.Message; IsErr = true; }
+    }
+}
