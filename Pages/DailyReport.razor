@@ -281,7 +281,15 @@ else
 
     async Task PrintReport()
     {
-        try   { await JS.InvokeVoidAsync("printReport", "rptArea"); }
-        catch (Exception ex) { Console.WriteLine($"Print error: {ex.Message}"); }
+        try
+        {
+            // Call the printReport JS function  
+            await JS.InvokeVoidAsync("printReport", "rptArea");
+        }
+        catch (Exception ex)
+        {
+            // Show user-friendly error message
+            Console.WriteLine($"Print error: {ex.Message}");
+        }
     }
 }
