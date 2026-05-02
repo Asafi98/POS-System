@@ -300,9 +300,63 @@
         {
             var newId = await InvoiceSvc.InsertAsync(inv, cartItems, IsWalkIn);
             Msg = $"✓ Sale #{newId} done! Total: Rs.{Total:N2}  " + (Balance<=0?$"Change: Rs.{Math.Abs(Balance):N2}":$"Balance Due: Rs.{Balance:N2}");
-            IsErr = false; ClearAll();
+            IsErr = false; 
+            
+            // ── Auto-print invoice after successful sale ──
+            await PrintNewInvoice(newId);
+            
+            ClearAll();
         }
         catch(Exception ex) { Msg=$"Error: {ex.Message}"; IsErr=true; }
+    }
+
+    async Task PrintNewInvoice(int invoiceId)
+    {
+        try
+        {
+            // Fetch the newly created invoice details
+            var invoice = await InvoiceSvc.GetByIdAsync(invoiceId);
+            if (invoice == null) return;
+
+            // Fetch the invoice items
+            var items = await InvoiceSvc.GetItemsAsync(invoiceId);
+
+            // Prepare items data for printing
+            var itemsData = items.Select(x => new {
+                productName = x.ProductName,
+                unitPrice   = x.UnitPrice,
+                quantity    = x.Quantity,
+                lineTotal   = x.LineTotal,
+                notes       = x.ItemNotes ?? ""
+            });
+
+            // Call JavaScript to open print window with invoice
+            await JS.InvokeVoidAsync("printInvoice", new {
+                invoiceId      = invoice.InvoiceId,
+                customerName   = invoice.CustomerName,
+                outlet         = invoice.OutletName ?? "",
+                invoiceDate    = invoice.InvoiceDate.ToString("dd MMM yyyy"),
+                paymentType    = invoice.PaymentType ?? "",
+                trialDate      = invoice.TrialDate?.ToString("dd MMM yyyy") ?? "",
+                createdBy      = invoice.CreatedBy ?? "",
+                isDoorstep     = invoice.IsDoorstep,
+                invoiceType    = invoice.InvoiceType,
+                subtotal       = invoice.Subtotal,
+                discountPct    = invoice.DiscountPct,
+                discountAmount = invoice.DiscountAmount,
+                totalAmount    = invoice.TotalAmount,
+                amountPayed    = invoice.AmountPayed,
+                balance        = invoice.Balance,
+                invoiceNotes   = invoice.InvoiceNotes ?? "",
+                isVoid         = invoice.IsVoid,
+                items          = System.Text.Json.JsonSerializer.Serialize(itemsData)
+            });
+        }
+        catch (Exception ex)
+        {
+            // Silently fail - sale already completed successfully
+            Console.WriteLine($"Auto-print failed: {ex.Message}");
+        }
     }
 
     void ClearAll()
