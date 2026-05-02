@@ -305,6 +305,7 @@
         });
         try
         {
+            // Call the printInvoice JS function with all invoice details
             await JS.InvokeVoidAsync("printInvoice", new {
                 invoiceId      = SelInvoice.InvoiceId,
                 customerName   = SelInvoice.CustomerName,
@@ -325,10 +326,13 @@
                 isVoid         = SelInvoice.IsVoid,
                 items          = System.Text.Json.JsonSerializer.Serialize(items)
             });
+            // Success - invoice opened in print window
+            Msg = $"Invoice #{SelInvoice.InvoiceId} opened in print window.";
+            IsErr = false;
         }
         catch (Exception ex)
         {
-            Msg = $"Print failed: {ex.Message}. Please allow pop-ups for this site in your browser.";
+            Msg = $"Print failed: {ex.Message}. Please ensure pop-ups are enabled for this site in your browser settings.";
             IsErr = true;
         }
     }
