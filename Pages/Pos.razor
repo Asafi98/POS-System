@@ -188,6 +188,7 @@
         public decimal Cost { get; set; }
         public int Quantity { get; set; } = 1;
         public string? Notes { get; set; }
+        public string? Category { get; set; }
         public decimal Total => Price * Quantity;
         public decimal Profit => (Price - Cost) * Quantity;
     }
@@ -273,13 +274,13 @@
     {
         LastScanned = p.ProName;
         var ex = Cart.FirstOrDefault(x => x.ProId == p.ProId);
-        if (ex != null) ex.Quantity++; else Cart.Add(new PosCartItem { ProId=p.ProId,Name=p.ProName,Barcode=p.ProBarcode,Price=p.ProPrice,Cost=p.ProCost,Quantity=1 });
+        if (ex != null) ex.Quantity++; else Cart.Add(new PosCartItem { ProId=p.ProId,Name=p.ProName,Barcode=p.ProBarcode,Price=p.ProPrice,Cost=p.ProCost,Quantity=1,Category=p.ProCat });
     }
 
     void AddToCart(Product p)
     {
         var ex = Cart.FirstOrDefault(x => x.ProId == p.ProId);
-        if (ex != null) ex.Quantity++; else Cart.Add(new PosCartItem { ProId=p.ProId,Name=p.ProName,Barcode=p.ProBarcode,Price=p.ProPrice,Cost=p.ProCost,Quantity=1 });
+        if (ex != null) ex.Quantity++; else Cart.Add(new PosCartItem { ProId=p.ProId,Name=p.ProName,Barcode=p.ProBarcode,Price=p.ProPrice,Cost=p.ProCost,Quantity=1,Category=p.ProCat });
         SearchResults.Clear(); SearchTxt = "";
     }
 
@@ -294,7 +295,7 @@
     {
         if (!Cart.Any()) { Msg="Cart is empty."; IsErr=true; return; }
         if (!IsWalkIn && SelCustomer==null) { Msg="Please select a customer."; IsErr=true; return; }
-        var cartItems = Cart.Select(x => new CartItem { ProId=x.ProId,Name=x.Name,Price=x.Price,Cost=x.Cost,Quantity=x.Quantity,Notes=x.Notes }).ToList();
+        var cartItems = Cart.Select(x => new CartItem { ProId=x.ProId,Name=x.Name,Price=x.Price,Cost=x.Cost,Quantity=x.Quantity,Notes=x.Notes,Category=x.Category }).ToList();
         var inv = new Invoice { CustomerId=IsWalkIn?null:SelCustomer?.CustomerId, CustomerName=IsWalkIn?"Walk-In Customer":SelCustomer?.CustomerName??"", OutletId=SelOutletId>0?SelOutletId:null, IsDoorstep=IsDoorstep, PaymentType=SelPayment, DiscountPct=DiscountPct, DiscountAmount=DiscountAmt, AmountPayed=AmountPaid, TrialDate=HasTrial?TrialDate:null, InvoiceNotes=InvoiceNotes };
         try
         {
