@@ -127,6 +127,7 @@ public class CartItem
     public decimal Cost { get; set; }
     public int Quantity { get; set; } = 1;
     public string? Notes { get; set; }
+    public string? Category { get; set; }   // populated from Product.ProCat at point of sale
     public decimal Total => Price * Quantity;
     public decimal Profit => (Price - Cost) * Quantity;
 }
