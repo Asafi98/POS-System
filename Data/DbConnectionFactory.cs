@@ -1,46 +1,27 @@
-/*using MySqlConnector;
-
-namespace HusnaPOS.Data;
-
-public class DbConnectionFactory
-{
-    private readonly string _connectionString;
-
-    public DbConnectionFactory(IConfiguration config)
-    {
-        _connectionString = config.GetConnectionString("DefaultConnection")
-            ?? throw new InvalidOperationException("Connection string 'DefaultConnection' not found.");
-    }
-
-    public MySqlConnection CreateConnection() => new MySqlConnection(_connectionString);
-}
-*/
 using MySqlConnector;
 using HusnaPOS.Services;
 
 namespace HusnaPOS.Data;
 
 /// <summary>
-/// Creates a MySQL connection pointed at the correct branch database,
-/// based on which branch the current user selected at login.
-/// Registered as Scoped so each Blazor circuit (user session) gets its own instance.
+/// Creates a MySQL connection pointed at the correct branch database.
+/// Depends on BranchContext (NOT AuthService) to avoid a circular dependency:
+///   AuthService → DbConnectionFactory → BranchContext   (no cycle)
 /// </summary>
 public class DbConnectionFactory
 {
     private readonly IConfiguration _config;
-    private readonly AuthService    _auth;
+    private readonly BranchContext  _branch;
 
-    public DbConnectionFactory(IConfiguration config, AuthService auth)
+    public DbConnectionFactory(IConfiguration config, BranchContext branch)
     {
         _config = config;
-        _auth   = auth;
+        _branch = branch;
     }
 
     public MySqlConnection CreateConnection()
     {
-        // Route to the correct database based on the branch chosen at login.
-        // "newbranch" → pos_newbranch DB   |   anything else → pos_malir DB
-        var key = _auth.SelectedBranch == "newbranch"
+        var key = _branch.SelectedBranch == "newbranch"
             ? "NewBranchConnection"
             : "MalirConnection";
 
