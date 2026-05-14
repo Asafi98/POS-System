@@ -50,6 +50,12 @@
     string Username = "", Password = "", ErrorMsg = "";
     bool IsLoading;
 
+    // Set "malir" as the default branch as soon as the page loads
+    protected override void OnInitialized()
+    {
+        AuthSvc.SelectedBranch = "malir";
+    }
+
     // Set the branch on AuthService as soon as the dropdown changes.
     // DbConnectionFactory reads AuthService.SelectedBranch when CreateConnection() is called,
     // so this must be set BEFORE LoginAsync() runs.
