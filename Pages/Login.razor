@@ -6,7 +6,7 @@
 <div class="login-page">
     <div class="login-card">
         <div class="login-logo">
-            <span style="font-size:48px">🏪</span>
+            <span style="font-size:52px">🏪</span>
             <h1>Husna Aijaz</h1>
             <p>Point of Sale System</p>
             <p>For More Info Contact 0331-2296939</p>
@@ -16,6 +16,15 @@
         {
             <div class="alert alert-error">@ErrorMsg</div>
         }
+
+        <div class="form-group">
+            <label>Branch</label>
+            <select class="form-control" style="padding:10px;font-size:14px;"
+                    @onchange="OnBranchChanged">
+                <option value="malir">Malir Cantt Branch</option>
+                <option value="newbranch">New Branch</option>
+            </select>
+        </div>
 
         <div class="form-group">
             <label>Username</label>
@@ -40,6 +49,14 @@
 @code {
     string Username = "", Password = "", ErrorMsg = "";
     bool IsLoading;
+
+    // Set the branch on AuthService as soon as the dropdown changes.
+    // DbConnectionFactory reads AuthService.SelectedBranch when CreateConnection() is called,
+    // so this must be set BEFORE LoginAsync() runs.
+    void OnBranchChanged(ChangeEventArgs e)
+    {
+        AuthSvc.SelectedBranch = e.Value?.ToString() ?? "malir";
+    }
 
     async Task DoLogin()
     {
