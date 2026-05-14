@@ -24,8 +24,10 @@ if (!string.IsNullOrEmpty(caCert))
     }
 }
 
+// BranchContext must be registered BEFORE DbConnectionFactory (it depends on it)
+builder.Services.AddScoped<HusnaPOS.Services.BranchContext>();
 // IMPORTANT: DbConnectionFactory is Scoped (not Singleton) because it reads
-// AuthService.SelectedBranch which is per-user-session (per Blazor circuit).
+// BranchContext which is per-user-session (per Blazor circuit).
 builder.Services.AddScoped<DbConnectionFactory>();
 // --- END DATABASE CONFIGURATION ---
 
