@@ -13,13 +13,6 @@ public class AuthService
     public int?   LoggedInUserId   { get; private set; }
     public int?   LoggedInOutletId { get; private set; }
 
-    /// <summary>
-    /// Set by the Login page BEFORE calling LoginAsync().
-    /// "malir" = Malir Cantt branch DB | "newbranch" = New Branch DB.
-    /// DbConnectionFactory reads this to open the correct database.
-    /// </summary>
-    public string SelectedBranch { get; set; } = "malir";
-
     // Allowed pages for this session (empty set = all allowed for Admin, else restricted)
     public HashSet<string> AllowedPages { get; private set; } = new();
 
