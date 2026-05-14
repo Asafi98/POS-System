@@ -7,7 +7,7 @@
 <div class="login-page">
     <div class="login-card">
         <div class="login-logo">
-            <span style="font-size:56px">🏪</span>
+            <span style="font-size:48px">🏪</span>
             <h1>Husna Aijaz</h1>
             <p>Point of Sale System</p>
             <p>For More Info Contact 0331-2296939</p>
@@ -51,14 +51,14 @@
     string Username = "", Password = "", ErrorMsg = "";
     bool IsLoading;
 
-    // Set "malir" as the default branch as soon as the page loads
+    // Ensure BranchContext defaults to "malir" when the page first loads
     protected override void OnInitialized()
     {
-        AuthSvc.SelectedBranch = "malir";
+        BranchCtx.SelectedBranch = "malir";
     }
 
-    // Set the branch on AuthService as soon as the dropdown changes.
-    // DbConnectionFactory reads AuthService.SelectedBranch when CreateConnection() is called,
+    // Update BranchContext when the dropdown changes.
+    // DbConnectionFactory reads BranchContext.SelectedBranch when CreateConnection() is called,
     // so this must be set BEFORE LoginAsync() runs.
     void OnBranchChanged(ChangeEventArgs e)
     {
