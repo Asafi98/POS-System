@@ -5,30 +5,28 @@ using System.IO;
 var builder = WebApplication.CreateBuilder(args);
 
 // --- DATABASE & SSL CONFIGURATION ---
-// 1. Get the current connection string
-var connectionString = builder.Configuration.GetConnectionString("DefaultConnection");
-
-// 2. Handle DigitalOcean's SSL Certificate
+// Handle DigitalOcean's SSL Certificate for BOTH branch connection strings.
 var caCert = Environment.GetEnvironmentVariable("CA_CERT");
 if (!string.IsNullOrEmpty(caCert))
 {
     string tempCertPath = Path.Combine(Path.GetTempPath(), "ca-certificate.crt");
     File.WriteAllText(tempCertPath, caCert);
-    
-    if (!string.IsNullOrEmpty(connectionString))
+
+    foreach (var key in new[] { "MalirConnection", "NewBranchConnection" })
     {
-        if (!connectionString.EndsWith(";")) connectionString += ";";
-        connectionString += $"SslCa={tempCertPath};SslMode=Required;";
-        
-        // 3. OVERRIDE the configuration in memory
-        // This makes sure the Factory gets the SSL version when it asks for it
-        builder.Configuration["ConnectionStrings:DefaultConnection"] = connectionString;
+        var cs = builder.Configuration.GetConnectionString(key);
+        if (!string.IsNullOrEmpty(cs))
+        {
+            if (!cs.EndsWith(";")) cs += ";";
+            cs += $"SslCa={tempCertPath};SslMode=Required;";
+            builder.Configuration[$"ConnectionStrings:{key}"] = cs;
+        }
     }
 }
 
-// 4. Register the Factory normally
-// This will now work because the Factory will ask for IConfiguration (which is built-in)
-builder.Services.AddSingleton<DbConnectionFactory>();
+// IMPORTANT: DbConnectionFactory is Scoped (not Singleton) because it reads
+// AuthService.SelectedBranch which is per-user-session (per Blazor circuit).
+builder.Services.AddScoped<DbConnectionFactory>();
 // --- END DATABASE CONFIGURATION ---
 
 builder.Services.AddRazorPages();
