@@ -1,12 +1,13 @@
 @page "/login"
 @layout LoginLayout
 @inject AuthService AuthSvc
+@inject HusnaPOS.Services.BranchContext BranchCtx
 @inject NavigationManager Nav
 
 <div class="login-page">
     <div class="login-card">
         <div class="login-logo">
-            <span style="font-size:48px">🏪</span>
+            <span style="font-size:56px">🏪</span>
             <h1>Husna Aijaz</h1>
             <p>Point of Sale System</p>
             <p>For More Info Contact 0331-2296939</p>
@@ -61,7 +62,7 @@
     // so this must be set BEFORE LoginAsync() runs.
     void OnBranchChanged(ChangeEventArgs e)
     {
-        AuthSvc.SelectedBranch = e.Value?.ToString() ?? "malir";
+        BranchCtx.SelectedBranch = e.Value?.ToString() ?? "malir";
     }
 
     async Task DoLogin()
