@@ -846,7 +846,7 @@ public class ReportService
             ORDER BY e.expense_date",
             new { s = start, e = end })).ToList();
 
-        var payments = (await conn.QueryAsync<CustomerPayment>(@"
+        var allPayments = (await conn.QueryAsync<CustomerPayment>(@"
             SELECT cp.cp_id AS CpId, cp.customerid AS CustomerId,
                    c.customername AS CustomerName, cp.invoice_id AS InvoiceId,
                    cp.amount_received AS AmountReceived, cp.payment_date AS PaymentDate,
@@ -856,6 +856,13 @@ public class ReportService
             WHERE cp.payment_date BETWEEN @s AND @e
             ORDER BY cp.payment_date",
             new { s = start, e = end })).ToList();
+
+        // FIXED: Filter out payments that are already counted in invoice AmountPayed
+        // This prevents double-counting in the report
+        var invoiceIds = invoices.Select(i => i.InvoiceId).ToHashSet();
+        var payments = allPayments
+            .Where(p => !p.InvoiceId.HasValue || !invoiceIds.Contains(p.InvoiceId.Value))
+            .ToList();
 
         // Fetch all invoice line items for the period in a single query
         Dictionary<int, List<InvoiceItem>> invoiceItems = new();
