@@ -49,9 +49,11 @@ else if (Report != null)
         <!-- KPI summary cards (screen only – replaced by clean boxes in print) -->
         <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin-bottom:20px" class="no-print">
             <div class="stat-card"><span class="stat-label">Total Sales</span><span class="stat-value">Rs.&nbsp;@Report.TotalSales.ToString("N0")</span><span class="stat-sub">@Report.Invoices.Count invoice(s)</span></div>
-            <span class="stat-sub">Payment amounts from invoices and other transactions</span>
-            <div class="stat-card red"><span class="stat-label">Total Expenses</span><span class="stat-value">Rs.&nbsp;@Report.TotalExpenses.ToString("N0")</span><span class="stat-sub">@Report.Expenses.Count expense(s)</span></div>
-            <div class="stat-card @(Report.NetProfit>=0?"green":"red")"><span class="stat-label">Net (Sales − Exp)</span><span class="stat-value">Rs.&nbsp;@Report.NetProfit.ToString("N0")</span><span class="stat-sub">@(Report.NetProfit>=0?"Surplus":"Deficit")</span></div>
+            <div class="stat-card green"><span class="stat-label">Cash Received</span><span class="stat-value">Rs.&nbsp;@Report.TotalCashReceived.ToString("N0")</span><span class="stat-sub">@Report.CashCollectionRate.ToString("F1")% collection rate</span></div>
+            <div class="stat-card" style="background:linear-gradient(135deg,#ff9500 0%,#ff6b00 100%);color:white"><span class="stat-label">Outstanding Balance</span><span class="stat-value">Rs.&nbsp;@Report.TotalOutstanding.ToString("N0")</span><span class="stat-sub">@Report.OutstandingPercentage.ToString("F1")% of sales</span></div>
+            <div class="stat-card red"><span class="stat-label">Total Expenses</span><span class="stat-value">Rs.&nbsp;@Report.TotalExpenses.ToString("N0")</span><span class="stat-sub">@Report.Expenses.Count expense(s) (@Report.ExpensePercentage.ToString("F1")%)</span></div>
+            <div class="stat-card @(Report.NetProfit>=0?"green":"red")"><span class="stat-label">Net Profit</span><span class="stat-value">Rs.&nbsp;@Report.NetProfit.ToString("N0")</span><span class="stat-sub">@(Report.NetProfit>=0?"✓ Surplus":"✗ Deficit")</span></div>
+            <div class="stat-card" style="background:linear-gradient(135deg,#3b82f6 0%,#1d4ed8 100%);color:white"><span class="stat-label">Avg Invoice</span><span class="stat-value">Rs.&nbsp;@Report.AverageInvoiceValue.ToString("N0")</span><span class="stat-sub">Average per invoice</span></div>        
         </div>
 
         <!-- ─── INVOICES ────────────────────────────────────────────── -->
