@@ -941,10 +941,65 @@ public class ReportService
                 .GroupBy(x => x.OrderId)
                 .ToDictionary(g => g.Key, g => g.ToList());
 
-            // Also hydrate Items on each Order so HasUnstitched works
+             // Also hydrate Items on each Order so HasUnstitched works
             foreach (var o in orders)
                 o.Items = orderItems.TryGetValue(o.OrderId, out var oi) ? oi : new();
         }
+
+        // ╔════════════════════════════════════════════════════════════════════════╗
+        // ║ CALCULATE ALL KPIs AND METRICS FOR FINANCE REPORTING                 ║
+        // ╚════════════════════════════════════════════════════════════════════════╝
+        
+        decimal totalSales = invoices.Sum(x => x.TotalAmount);
+        decimal totalExpenses = expenses.Sum(x => x.ExpenseAmount);
+        
+        // FIXED: Correct NET calculation (was using wrong data)
+        decimal totalCashReceived = invoices.Sum(x => x.AmountPayed);
+        decimal totalOutstanding = invoices.Sum(x => x.Balance);
+        decimal netProfit = totalSales - totalExpenses;
+        
+        // Calculate KPIs
+        decimal cashCollectionRate = totalSales > 0 ? (totalCashReceived / totalSales) * 100 : 0;
+        decimal outstandingPercentage = totalSales > 0 ? (totalOutstanding / totalSales) * 100 : 0;
+        decimal averageInvoiceValue = invoices.Count > 0 ? totalSales / invoices.Count : 0;
+        decimal expensePercentage = totalSales > 0 ? (totalExpenses / totalSales) * 100 : 0;
+        
+        // Invoice Status Breakdown
+        int fullyPaidCount = invoices.Count(x => x.Balance == 0 && x.AmountPayed > 0);
+        int creditCount = invoices.Count(x => x.Balance > 0 && x.AmountPayed == 0);
+        int partiallyPaidCount = invoices.Count(x => x.Balance > 0 && x.AmountPayed > 0);
+        decimal creditAmount = invoices.Where(x => x.AmountPayed == 0).Sum(x => x.TotalAmount);
+        decimal partiallyPaidAmount = invoices.Where(x => x.AmountPayed > 0 && x.Balance > 0).Sum(x => x.AmountPayed);
+        decimal partiallyPaidOutstanding = invoices.Where(x => x.AmountPayed > 0 && x.Balance > 0).Sum(x => x.Balance);
+        
+        // Payment Method Breakdown
+        var paymentsByMethod = invoices
+            .GroupBy(x => x.PaymentType)
+            .Where(g => g.Sum(x => x.AmountPayed) > 0)
+            .ToDictionary(g => g.Key ?? "Unknown", g => g.Sum(x => x.AmountPayed));
+        
+        // Top Customers by Sales
+        var topCustomers = invoices
+            .Where(x => !string.IsNullOrEmpty(x.CustomerName) && x.CustomerName != "Walk-In Customer")
+            .GroupBy(x => x.CustomerName)
+            .Select(g => (CustomerName: g.Key, Sales: g.Sum(x => x.TotalAmount), Outstanding: g.Sum(x => x.Balance)))
+            .OrderByDescending(x => x.Sales)
+            .Take(5)
+            .ToList();
+        
+        // Top Outstanding Customers
+        var topOutstandingCustomers = invoices
+            .Where(x => !string.IsNullOrEmpty(x.CustomerName) && x.CustomerName != "Walk-In Customer" && x.Balance > 0)
+            .GroupBy(x => x.CustomerName)
+            .Select(g => (CustomerName: g.Key, Outstanding: g.Sum(x => x.Balance)))
+            .OrderByDescending(x => x.Outstanding)
+            .Take(5)
+            .ToList();
+        
+        // Expense Breakdown by Type
+        var expensesByType = expenses
+            .GroupBy(x => x.ExpenseType ?? "Other")
+            .ToDictionary(g => g.Key, g => g.Sum(x => x.ExpenseAmount));
 
         return new DailyReportData
         {
@@ -956,9 +1011,32 @@ public class ReportService
             Payments              = payments,
             InvoiceItems          = invoiceItems,
             OrderItems            = orderItems,
-            TotalSales            = invoices.Sum(x => x.TotalAmount),
-            TotalExpenses         = expenses.Sum(x => x.ExpenseAmount),
-            TotalPaymentsReceived = invoices.Sum(x => x.AmountPayed) + payments.Sum(x => x.AmountReceived)
+            TotalSales            = totalSales,
+            TotalCashReceived     = totalCashReceived,
+            TotalOutstanding      = totalOutstanding,
+            TotalExpenses         = totalExpenses,
+            TotalPaymentsReceived = totalCashReceived + payments.Sum(x => x.AmountReceived),
+            NetProfit             = netProfit,
+            
+            // KPI Metrics
+            CashCollectionRate    = Math.Round(cashCollectionRate, 2),
+            OutstandingPercentage = Math.Round(outstandingPercentage, 2),
+            AverageInvoiceValue   = Math.Round(averageInvoiceValue, 2),
+            ExpensePercentage     = Math.Round(expensePercentage, 2),
+            
+            // Invoice Status Breakdown
+            FullyPaidInvoiceCount = fullyPaidCount,
+            CreditInvoiceCount    = creditCount,
+            PartiallyPaidInvoiceCount = partiallyPaidCount,
+            CreditAmount          = creditAmount,
+            PartiallyPaidAmount   = partiallyPaidAmount,
+            PartiallyPaidOutstanding = partiallyPaidOutstanding,
+            
+            // Payment Method & Customer Analysis
+            PaymentsByMethod      = paymentsByMethod,
+            TopCustomers          = topCustomers,
+            TopOutstandingCustomers = topOutstandingCustomers,
+            ExpensesByType        = expensesByType
         };
     }
 }
