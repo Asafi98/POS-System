@@ -804,6 +804,41 @@ public class ReportService
     private readonly DbConnectionFactory _db;
     public ReportService(DbConnectionFactory db) => _db = db;
 
+    // Get today's sales and cash summary (without double counting)
+    public async Task<(decimal TotalSales, decimal TotalCashReceived, int InvoiceCount)> GetTodaySummaryAsync()
+    {
+        using var conn = _db.CreateConnection();
+        
+        // Get today's invoices
+        var invoices = (await conn.QueryAsync<Invoice>(@"
+            SELECT i.invoice_id AS InvoiceId, i.total_amount AS TotalAmount,
+                   i.amount_payed AS AmountPayed
+            FROM invoices i
+            WHERE DATE(i.invoice_date) = CURDATE() AND i.is_void = 0
+            ORDER BY i.invoice_id",
+            new { })).ToList();
+
+        decimal totalSales = invoices.Sum(x => x.TotalAmount);
+        int invoiceCount = invoices.Count;
+
+        // Get all payments for today
+        var allPayments = (await conn.QueryAsync<CustomerPayment>(@"
+            SELECT cp.cp_id AS CpId, cp.invoice_id AS InvoiceId,
+                   cp.amount_received AS AmountReceived
+            FROM customer_payments cp
+            WHERE DATE(cp.payment_date) = CURDATE()",
+            new { })).ToList();
+
+        // FIXED: Filter out payments already counted in invoice AmountPayed
+        var invoiceIds = invoices.Select(i => i.InvoiceId).ToHashSet();
+        var additionalPayments = allPayments
+            .Where(p => !p.InvoiceId.HasValue || !invoiceIds.Contains(p.InvoiceId.Value))
+            .Sum(x => x.AmountReceived);
+
+        decimal totalCashReceived = invoices.Sum(x => x.AmountPayed) + additionalPayments;
+
+        return (totalSales, totalCashReceived, invoiceCount);
+    }
     public async Task<DailyReportData> GetReportAsync(DateTime start, DateTime end)
     {
         using var conn = _db.CreateConnection();
