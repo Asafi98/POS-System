@@ -246,6 +246,128 @@ else if (Report != null)
             </div>
         }
 
+        <!-- ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ -->
+        <!-- INVOICE STATUS BREAKDOWN FOR FINANCE ANALYSIS                  -->
+        <!-- ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ -->
+        @if (Report.Invoices.Any())
+        {
+            <div style="margin-bottom:22px">
+                <div class="section-divider">📊 Invoice Status Summary</div>
+                <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:12px">
+                    <div style="background:#f0f9ff;border-left:4px solid #3b82f6;padding:16px;border-radius:4px">
+                        <div style="font-size:12px;color:#666;margin-bottom:8px;font-weight:600">✓ FULLY PAID</div>
+                        <div style="font-size:22px;font-weight:700;color:#3b82f6">@Report.FullyPaidInvoiceCount</div>
+                        <div style="font-size:11px;color:#888;margin-top:4px">invoices paid in full</div>
+                    </div>
+                    <div style="background:#fef3c7;border-left:4px solid #f59e0b;padding:16px;border-radius:4px">
+                        <div style="font-size:12px;color:#666;margin-bottom:8px;font-weight:600">⏳ CREDIT (DUE)</div>
+                        <div style="font-size:22px;font-weight:700;color:#f59e0b">@Report.CreditInvoiceCount</div>
+                        <div style="font-size:11px;color:#888;margin-top:4px">Rs. @Report.CreditAmount.ToString("N0")</div>
+                    </div>
+                    <div style="background:#fecaca;border-left:4px solid #ef4444;padding:16px;border-radius:4px">
+                        <div style="font-size:12px;color:#666;margin-bottom:8px;font-weight:600">⚠️ PARTIALLY PAID</div>
+                        <div style="font-size:22px;font-weight:700;color:#ef4444">@Report.PartiallyPaidInvoiceCount</div>
+                        <div style="font-size:11px;color:#888;margin-top:4px">Rs. @Report.PartiallyPaidOutstanding.ToString("N0") outstanding</div>
+                    </div>
+                </div>
+            </div>
+        }
+
+        <!-- ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ -->
+        <!-- PAYMENT METHOD BREAKDOWN                                       -->
+        <!-- ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ -->
+        @if (Report.PaymentsByMethod.Any())
+        {
+            <div style="margin-bottom:22px">
+                <div class="section-divider">💳 Cash Received by Payment Method</div>
+                <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px">
+                    @foreach (var method in Report.PaymentsByMethod.OrderByDescending(x => x.Value))
+                    {
+                        <div style="background:#f3f4f6;padding:12px;border-radius:4px;border-left:3px solid #6366f1">
+                            <div style="font-size:11px;color:#666;margin-bottom:6px;font-weight:600">@(string.IsNullOrEmpty(method.Key) ? "Unknown" : method.Key)</div>
+                            <div style="font-size:18px;font-weight:700;color:#1f2937">Rs. @method.Value.ToString("N0")</div>
+                        </div>
+                    }
+                </div>
+            </div>
+        }
+
+        <!-- ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ -->
+        <!-- TOP CUSTOMERS BY SALES                                        -->
+        <!-- ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ -->
+        @if (Report.TopCustomers.Any())
+        {
+            <div style="margin-bottom:22px">
+                <div class="section-divider">⭐ Top Customers by Sales</div>
+                <table style="width:100%;border-collapse:collapse;font-size:13px">
+                    <thead style="background:#f3f4f6">
+                        <tr>
+                            <th style="padding:10px;text-align:left;border-bottom:1px solid #d1d5db">Customer</th>
+                            <th style="padding:10px;text-align:right;border-bottom:1px solid #d1d5db">Sales</th>
+                            <th style="padding:10px;text-align:right;border-bottom:1px solid #d1d5db">Outstanding</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var cust in Report.TopCustomers)
+                        {
+                            <tr style="border-bottom:1px solid #e5e7eb">
+                                <td style="padding:10px">@cust.CustomerName</td>
+                                <td style="padding:10px;text-align:right;font-weight:600;color:#059669">Rs. @cust.Sales.ToString("N0")</td>
+                                <td style="padding:10px;text-align:right;color:@(cust.Outstanding > 0 ? "#dc2626" : "#666")">Rs. @cust.Outstanding.ToString("N0")</td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        }
+
+        <!-- ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ -->
+        <!-- TOP OUTSTANDING CUSTOMERS (NEED TO COLLECT)                   -->
+        <!-- ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ -->
+        @if (Report.TopOutstandingCustomers.Any())
+        {
+            <div style="margin-bottom:22px">
+                <div class="section-divider">🔴 Top Outstanding Customers (Collection Priority)</div>
+                <table style="width:100%;border-collapse:collapse;font-size:13px">
+                    <thead style="background:#fef3c7">
+                        <tr>
+                            <th style="padding:10px;text-align:left;border-bottom:2px solid #f59e0b">Customer</th>
+                            <th style="padding:10px;text-align:right;border-bottom:2px solid #f59e0b">Amount Due</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var cust in Report.TopOutstandingCustomers)
+                        {
+                            <tr style="border-bottom:1px solid #fecaca">
+                                <td style="padding:10px;font-weight:600">@cust.CustomerName</td>
+                                <td style="padding:10px;text-align:right;font-weight:700;color:#dc2626">Rs. @cust.Outstanding.ToString("N0")</td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        }
+
+        <!-- ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ -->
+        <!-- EXPENSE BREAKDOWN BY CATEGORY                                  -->
+        <!-- ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ -->
+        @if (Report.ExpensesByType.Any())
+        {
+            <div style="margin-bottom:22px">
+                <div class="section-divider">💰 Expense Breakdown by Category</div>
+                <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px">
+                    @foreach (var exp in Report.ExpensesByType.OrderByDescending(x => x.Value))
+                    {
+                        var percentage = Report.TotalExpenses > 0 ? (exp.Value / Report.TotalExpenses * 100) : 0;
+                        <div style="background:#fff5f5;padding:12px;border-radius:4px">
+                            <div style="font-size:11px;color:#666;margin-bottom:6px;font-weight:600">@exp.Key</div>
+                            <div style="font-size:18px;font-weight:700;color:#991b1b">Rs. @exp.Value.ToString("N0")</div>
+                            <div style="font-size:10px;color:#999;margin-top:4px">@percentage.ToString("F1")% of expenses</div>
+                        </div>
+                    }
+                </div>
+            </div>
+        }
         @if (!Report.Invoices.Any() && !Report.Orders.Any() && !Report.Expenses.Any() && !Report.Payments.Any())
         {
             <div style="text-align:center;padding:40px;color:#555">
