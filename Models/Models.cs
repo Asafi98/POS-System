@@ -459,8 +459,35 @@ public class DailyReportData
     public Dictionary<int, List<InvoiceItem>> InvoiceItems { get; set; } = new();
     // order_id → list of items (populated by ReportService)
     public Dictionary<int, List<OrderItem>>   OrderItems   { get; set; } = new();
+    
     public decimal TotalSales             { get; set; }
+    public decimal TotalCashReceived      { get; set; }
+    public decimal TotalOutstanding       { get; set; }
     public decimal TotalExpenses          { get; set; }
     public decimal TotalPaymentsReceived  { get; set; }
     public decimal NetProfit              { get; set; }
+    
+    // NEW: KPI Metrics for Finance
+    public decimal CashCollectionRate     { get; set; }
+    public decimal OutstandingPercentage  { get; set; }
+    public decimal AverageInvoiceValue    { get; set; }
+    public decimal ExpensePercentage      { get; set; }
+    
+    // NEW: Invoice Status Breakdown
+    public int FullyPaidInvoiceCount      { get; set; }
+    public int CreditInvoiceCount         { get; set; }
+    public int PartiallyPaidInvoiceCount  { get; set; }
+    public decimal CreditAmount           { get; set; }
+    public decimal PartiallyPaidAmount    { get; set; }
+    public decimal PartiallyPaidOutstanding { get; set; }
+    
+    // NEW: Payment Method Breakdown
+    public Dictionary<string, decimal> PaymentsByMethod { get; set; } = new();
+    
+    // NEW: Top Customers
+    public List<(string CustomerName, decimal Sales, decimal Outstanding)> TopCustomers { get; set; } = new();
+    public List<(string CustomerName, decimal Outstanding)> TopOutstandingCustomers { get; set; } = new();
+    
+    // NEW: Expense Breakdown
+    public Dictionary<string, decimal> ExpensesByType { get; set; } = new();
 }
