@@ -507,24 +507,41 @@ window.printOrderSlip = function (data) {
     var measHtml = '';
     if (measurements.length) {
         measurements.forEach(function(block) {
-            if (!block.fields || !block.fields.length) return;
+            var hasFields = block.fields && block.fields.length;
+            var hasScan   = !!block.scanDataUri;
+            if (!hasFields && !hasScan) return;
+
             measHtml += '<div class="meas-block">'
-                      + '<div class="meas-title">' + esc(block.title) + '</div>'
-                      + '<table class="meas-table"><tbody>';
-            // Two fields per row
-            for (var i = 0; i < block.fields.length; i += 2) {
-                measHtml += '<tr>';
-                measHtml += '<td class="meas-key">'   + esc(block.fields[i].k)   + '</td>'
-                          + '<td class="meas-val">'   + esc(block.fields[i].v)   + '</td>';
-                if (block.fields[i+1]) {
-                    measHtml += '<td class="meas-key">' + esc(block.fields[i+1].k) + '</td>'
-                              + '<td class="meas-val">' + esc(block.fields[i+1].v) + '</td>';
+                      + '<div class="meas-title">' + esc(block.title) + '</div>';
+
+            /* Scanned size form — shown instead of typing when present */
+            if (hasScan) {
+                if (block.scanIsPdf) {
+                    measHtml += '<embed src="' + block.scanDataUri + '" type="application/pdf" class="meas-scan-pdf" />';
                 } else {
-                    measHtml += '<td colspan="2"></td>';
+                    measHtml += '<img src="' + block.scanDataUri + '" class="meas-scan-img" alt="Scanned ' + esc(block.title) + ' size form" />';
                 }
-                measHtml += '</tr>';
             }
-            measHtml += '</tbody></table></div>';
+
+            if (hasFields) {
+                measHtml += '<table class="meas-table"><tbody>';
+                // Two fields per row
+                for (var i = 0; i < block.fields.length; i += 2) {
+                    measHtml += '<tr>';
+                    measHtml += '<td class="meas-key">'   + esc(block.fields[i].k)   + '</td>'
+                              + '<td class="meas-val">'   + esc(block.fields[i].v)   + '</td>';
+                    if (block.fields[i+1]) {
+                        measHtml += '<td class="meas-key">' + esc(block.fields[i+1].k) + '</td>'
+                                  + '<td class="meas-val">' + esc(block.fields[i+1].v) + '</td>';
+                    } else {
+                        measHtml += '<td colspan="2"></td>';
+                    }
+                    measHtml += '</tr>';
+                }
+                measHtml += '</tbody></table>';
+            }
+
+            measHtml += '</div>';
         });
     }
 
@@ -578,6 +595,8 @@ body{font-family:'Segoe UI',Arial,sans-serif;font-size:12px;color:#111;backgroun
 .meas-table td{padding:5px 10px;font-size:11px;border:1px solid #ddd;width:25%}
 .meas-key{color:#666;font-size:10px;font-weight:600;text-transform:uppercase;letter-spacing:.3px;width:18%}
 .meas-val{font-weight:700;color:#111;width:7%}
+.meas-scan-img{display:block;max-width:100%;max-height:320px;margin:0 auto 8px;border:1px solid #ccc;border-radius:0 0 3px 3px}
+.meas-scan-pdf{display:block;width:100%;height:400px;border:1px solid #ccc;margin-bottom:8px}
 
 /* Notes box */
 .notes-box{border:1px solid #ddd;border-radius:4px;padding:10px 14px;font-size:11px;color:#333;background:#fafafa;margin-bottom:4px}
@@ -661,4 +680,71 @@ ${ measHtml ? '<div class="slip-section">Measurements</div>' + measHtml : '' }
     w.document.close();
     w.focus();
     setTimeout(function(){ w.print(); }, 600);
+};
+
+/* ══════════════════════════════════════════════════════════════════
+   printElement(elementId, title)
+   Generic print helper for simple record/list views that are not
+   shaped like a full report (customer detail, supplier detail,
+   product/stock/expense tables, barcode preview, measurement sheet…).
+   Clones the element's live HTML into a clean, light print window.
+   Called from Customers/Products/Stock/Expenses/Suppliers/
+   SupplierPurchases/Refunds/Measurements .razor pages.
+══════════════════════════════════════════════════════════════════ */
+window.printElement = function (elementId, title) {
+    var el = document.getElementById(elementId);
+    if (!el) { alert('Print area not found.'); return; }
+
+    var w = window.open('', '_blank', 'width=1000,height=750');
+    var printed = new Date().toLocaleString('en-PK', {day:'2-digit',month:'short',year:'numeric',hour:'2-digit',minute:'2-digit'});
+    var docTitle = title || 'Husna Aijaz — Print';
+
+    w.document.write(`<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>${esc(docTitle)}</title>
+<style>
+*,*::before,*::after{box-sizing:border-box}
+body{font-family:'Segoe UI',Arial,sans-serif;font-size:12px;color:#111;background:#fff;margin:0;padding:20px}
+@page{size:A4 portrait;margin:16mm 14mm 14mm 14mm}
+
+/* Letterhead */
+.pe-header{display:flex;justify-content:space-between;align-items:center;border-bottom:3px solid #1a1a1a;
+  padding-bottom:12px;margin-bottom:16px}
+.pe-header h1{font-size:18px;font-weight:800;color:#1a1a1a}
+.pe-header span{font-size:11px;color:#555}
+
+/* Neutralise the app's dark theme for print */
+* { color:#111 !important; background:transparent !important; border-color:#ccc !important; }
+.card,.modal-box,.modal-body,.modal-header,.modal-footer,.stat-card{background:#fff !important;border:none !important;padding:0 !important}
+.card-title{color:#555 !important}
+
+/* Tables */
+table{width:100%;border-collapse:collapse;margin-bottom:10px}
+thead th{background:#f0f0f0 !important;color:#111 !important;padding:7px 10px;font-size:10px;
+  font-weight:700;text-transform:uppercase;text-align:left;border:1px solid #ccc}
+tbody td{padding:7px 10px;font-size:11px;border:1px solid #ddd}
+tfoot td{padding:7px 10px;font-size:11px;font-weight:700;border:1px solid #ccc}
+
+/* Key/value rows and stat cards */
+.info-row{display:flex;justify-content:space-between;padding:5px 0;border-bottom:1px solid #eee;font-size:12px}
+.stat-card{border:1px solid #ddd !important;padding:10px !important;margin-bottom:8px}
+.badge{border:1px solid #999 !important;padding:2px 7px;border-radius:10px;font-size:10px;font-weight:700}
+
+/* Hide anything interactive/non-print */
+button,.btn,.btn-row,.btn-print,input,select,textarea,.autocomplete-list,
+.no-print,.alert,.modal-overlay{display:none !important}
+</style>
+</head>
+<body>
+<div class="pe-header">
+  <h1>🏪 Husna Aijaz — Point of Sale System</h1>
+  <span>${esc(docTitle)}${docTitle ? ' &nbsp;|&nbsp; ' : ''}Printed: ${printed}</span>
+</div>
+${el.innerHTML}
+</body></html>`);
+    w.document.close();
+    w.focus();
+    setTimeout(function(){ w.print(); }, 700);
 };

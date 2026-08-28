@@ -11,22 +11,6 @@ public class OrderService
     private readonly DbConnectionFactory _db;
     public OrderService(DbConnectionFactory db) => _db = db;
 
-    public async Task<List<Order>> GetAllAsync()
-    {
-        using var conn = _db.CreateConnection();
-        var r = await conn.QueryAsync<Order>(@"
-            SELECT o.order_id AS OrderId, o.invoice_id AS InvoiceId,
-                   o.customerid AS CustomerId, o.customername AS CustomerName,
-                   o.outlet_id AS OutletId, ol.outlet_name AS OutletName,
-                   o.order_status AS OrderStatus, o.trial_date AS TrialDate,
-                   o.delivery_date AS DeliveryDate, o.order_notes AS OrderNotes,
-                   o.created_at AS CreatedAt
-            FROM orders o
-            LEFT JOIN outlets ol ON o.outlet_id=ol.outlet_id
-            ORDER BY o.delivery_date ASC");
-        return r.ToList();
-    }
-
     public async Task<List<Order>> GetPendingAsync()
     {
         using var conn = _db.CreateConnection();
@@ -60,12 +44,37 @@ public class OrderService
         return r.ToList();
     }
 
-    public async Task UpdateStatusAsync(int orderId, string status)
+    public async Task UpdateStatusAsync(int orderId, string status, string? changedBy = null)
     {
         using var conn = _db.CreateConnection();
-        await conn.ExecuteAsync(
-            "UPDATE orders SET order_status=@s WHERE order_id=@id",
-            new { s = status, id = orderId });
+        await conn.OpenAsync();
+        using var tx = await conn.BeginTransactionAsync();
+        try
+        {
+            await conn.ExecuteAsync(
+                "UPDATE orders SET order_status=@s WHERE order_id=@id",
+                new { s = status, id = orderId }, tx);
+
+            await conn.ExecuteAsync(@"
+                INSERT INTO order_status_history(order_id, status, changed_by)
+                VALUES(@id, @s, NULLIF(@by, ''))",
+                new { id = orderId, s = status, by = changedBy ?? string.Empty }, tx);
+
+            await tx.CommitAsync();
+        }
+        catch { await tx.RollbackAsync(); throw; }
+    }
+
+    public async Task<List<OrderStatusHistory>> GetStatusHistoryAsync(int orderId)
+    {
+        using var conn = _db.CreateConnection();
+        var r = await conn.QueryAsync<OrderStatusHistory>(@"
+            SELECT history_id AS HistoryId, order_id AS OrderId, status AS Status,
+                   changed_at AS ChangedAt, changed_by AS ChangedBy
+            FROM order_status_history
+            WHERE order_id=@id
+            ORDER BY changed_at ASC, history_id ASC", new { id = orderId });
+        return r.ToList();
     }
 
     // Loads all orders with their items pre-populated (for Orders page)
@@ -82,7 +91,7 @@ public class OrderService
                    o.created_at AS CreatedAt
             FROM orders o
             LEFT JOIN outlets ol ON o.outlet_id = ol.outlet_id
-            ORDER BY COALESCE(o.delivery_date, o.created_at) ASC")).ToList();
+            ORDER BY o.created_at DESC, o.order_id DESC")).ToList();
 
         if (!orders.Any()) return orders;
 
@@ -437,15 +446,6 @@ public class UserService
         return r.ToList();
     }
 
-    public async Task<bool> ValidateAsync(string username, string password)
-    {
-        using var conn = _db.CreateConnection();
-        var count = await conn.QuerySingleAsync<int>(
-            "SELECT COUNT(*) FROM `user` WHERE username=@u AND password=@p AND is_active=1",
-            new { u = username, p = password });
-        return count > 0;
-    }
-
     public async Task AddAsync(AppUser u)
     {
         using var conn = _db.CreateConnection();
@@ -714,6 +714,56 @@ public class MeasurementService
         }
         return dict;
     }
+
+    // ── Scanned size-form documents (one per customer + garment type) ──
+
+    public async Task<bool> HasScanAsync(int customerId, string garmentType)
+    {
+        using var conn = _db.CreateConnection();
+        var count = await conn.QuerySingleAsync<int>(
+            "SELECT COUNT(*) FROM measurement_scans WHERE customerid=@id AND garment_type=@g",
+            new { id = customerId, g = garmentType });
+        return count > 0;
+    }
+
+    public async Task<MeasurementScan?> GetScanAsync(int customerId, string garmentType)
+    {
+        using var conn = _db.CreateConnection();
+        return await conn.QueryFirstOrDefaultAsync<MeasurementScan>(@"
+            SELECT scan_id AS ScanId, customerid AS CustomerId, garment_type AS GarmentType,
+                   file_name AS FileName, content_type AS ContentType,
+                   file_data AS FileData, uploaded_at AS UploadedAt
+            FROM measurement_scans WHERE customerid=@id AND garment_type=@g",
+            new { id = customerId, g = garmentType });
+    }
+
+    public async Task SaveScanAsync(int customerId, string garmentType, string? fileName, string contentType, byte[] data)
+    {
+        using var conn = _db.CreateConnection();
+        var count = await conn.QuerySingleAsync<int>(
+            "SELECT COUNT(*) FROM measurement_scans WHERE customerid=@id AND garment_type=@g",
+            new { id = customerId, g = garmentType });
+
+        if (count > 0)
+            await conn.ExecuteAsync(@"
+                UPDATE measurement_scans
+                SET file_name=@FileName, content_type=@ContentType, file_data=@FileData, uploaded_at=NOW()
+                WHERE customerid=@CustomerId AND garment_type=@GarmentType",
+                new { CustomerId = customerId, GarmentType = garmentType, FileName = fileName ?? (object)DBNull.Value, ContentType = contentType, FileData = data });
+        else
+            await conn.ExecuteAsync(@"
+                INSERT INTO measurement_scans(customerid, garment_type, file_name, content_type, file_data)
+                VALUES(@CustomerId, @GarmentType, @FileName, @ContentType, @FileData)",
+                new { CustomerId = customerId, GarmentType = garmentType, FileName = fileName ?? (object)DBNull.Value, ContentType = contentType, FileData = data });
+    }
+
+    public async Task DeleteScanAsync(int customerId, string garmentType)
+    {
+        using var conn = _db.CreateConnection();
+        await conn.ExecuteAsync(
+            "DELETE FROM measurement_scans WHERE customerid=@id AND garment_type=@g",
+            new { id = customerId, g = garmentType });
+    }
 }
 
 // ─────────────────────────────────────────
@@ -781,22 +831,6 @@ public class DashboardService
         return r.ToList();
     }
 
-    public async Task<List<DailySales>> GetSalesByOutletAsync(int month, int year)
-    {
-        using var conn = _db.CreateConnection();
-        var r = await conn.QueryAsync<DailySales>(@"
-            SELECT IFNULL(o.outlet_name,'—') AS OutletName,
-                   SUM(i.total_amount) AS GrossRevenue,
-                   SUM((ii.unit_price - ii.product_cost) * ii.quantity) AS GrossProfit,
-                   COUNT(DISTINCT i.invoice_id) AS TotalInvoices
-            FROM invoices i
-            LEFT JOIN invoice_items ii ON i.invoice_id = ii.invoice_id
-            LEFT JOIN outlets o ON i.outlet_id = o.outlet_id
-            WHERE MONTH(i.invoice_date)=@m AND YEAR(i.invoice_date)=@y AND i.is_void=0
-            GROUP BY o.outlet_name",
-            new { m = month, y = year });
-        return r.ToList();
-    }
 }
 
 public class ReportService

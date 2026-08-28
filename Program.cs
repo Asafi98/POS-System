@@ -32,7 +32,12 @@ builder.Services.AddScoped<DbConnectionFactory>();
 // --- END DATABASE CONFIGURATION ---
 
 builder.Services.AddRazorPages();
-builder.Services.AddServerSideBlazor();
+builder.Services.AddServerSideBlazor()
+    .AddHubOptions(options =>
+    {
+        // Raised so scanned measurement-form uploads (images/PDFs) can transfer over the circuit
+        options.MaximumReceiveMessageSize = 15 * 1024 * 1024; // 15 MB
+    });
 
 // Register Application Services
 builder.Services.AddScoped<AuthService>();

@@ -78,8 +78,8 @@
         IsLoading = false;
         if (ok)
         {
-            // Redirect Admin/Manager to Dashboard; others to POS or first allowed page
-            if (AuthSvc.LoggedInRole == "Admin" || AuthSvc.LoggedInRole == "Manager")
+            // Dashboard is Admin-only; everyone else goes to POS or their first allowed page
+            if (AuthSvc.LoggedInRole == "Admin")
                 Nav.NavigateTo("/", forceLoad: false);
             else if (AuthSvc.CanAccess("/pos"))
                 Nav.NavigateTo("/pos", forceLoad: false);

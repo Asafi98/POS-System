@@ -15,12 +15,13 @@ public class InvoiceService
     //       the model defaults to "Sale"; Recovery invoices set it in code.
     // ──────────────────────────────────────────────────────────────────────────
 
-    public async Task<List<Invoice>> GetByDateRangeAsync(DateTime start, DateTime end)
+    public async Task<List<Invoice>> GetByDateRangeAsync(DateTime start, DateTime end, int limit = 1000)
     {
         using var conn = _db.CreateConnection();
         var r = await conn.QueryAsync<Invoice>(@"
             SELECT i.invoice_id AS InvoiceId, i.customerid AS CustomerId,
-                   i.customername AS CustomerName, o.outlet_name AS OutletName,
+                   i.customername AS CustomerName, c.customerphone AS CustomerPhone,
+                   o.outlet_name AS OutletName,
                    i.outlet_id AS OutletId, i.is_doorstep AS IsDoorstep,
                    i.payment_type AS PaymentType, i.subtotal AS Subtotal,
                    i.discount_pct AS DiscountPct, i.discount_amount AS DiscountAmount,
@@ -31,10 +32,38 @@ public class InvoiceService
                    (SELECT COUNT(*) FROM invoice_items ii WHERE ii.invoice_id=i.invoice_id) AS ItemCount
             FROM invoices i
             LEFT JOIN outlets o ON i.outlet_id=o.outlet_id
+            LEFT JOIN customer c ON i.customerid=c.customerid
             WHERE i.invoice_date BETWEEN @s AND @e AND i.is_void=0
-            ORDER BY i.invoice_date DESC, i.invoice_id DESC",
-            new { s = start, e = end });
+            ORDER BY i.invoice_date DESC, i.invoice_id DESC
+            LIMIT @limit",
+            new { s = start, e = end, limit });
         // InvoiceType defaults to "Sale" on the model — good enough without the DB column
+        return r.ToList();
+    }
+
+    // Searches ALL invoices (regardless of date) by customer name or phone number.
+    public async Task<List<Invoice>> SearchByCustomerAsync(string text, int limit = 1000)
+    {
+        using var conn = _db.CreateConnection();
+        var r = await conn.QueryAsync<Invoice>(@"
+            SELECT i.invoice_id AS InvoiceId, i.customerid AS CustomerId,
+                   i.customername AS CustomerName, c.customerphone AS CustomerPhone,
+                   o.outlet_name AS OutletName,
+                   i.outlet_id AS OutletId, i.is_doorstep AS IsDoorstep,
+                   i.payment_type AS PaymentType, i.subtotal AS Subtotal,
+                   i.discount_pct AS DiscountPct, i.discount_amount AS DiscountAmount,
+                   i.total_amount AS TotalAmount, i.amount_payed AS AmountPayed,
+                   i.balance AS Balance, i.trial_date AS TrialDate,
+                   i.invoice_date AS InvoiceDate, i.invoice_notes AS InvoiceNotes,
+                   i.created_by AS CreatedBy, i.is_void AS IsVoid,
+                   (SELECT COUNT(*) FROM invoice_items ii WHERE ii.invoice_id=i.invoice_id) AS ItemCount
+            FROM invoices i
+            LEFT JOIN outlets o ON i.outlet_id=o.outlet_id
+            LEFT JOIN customer c ON i.customerid=c.customerid
+            WHERE i.is_void=0 AND (i.customername LIKE @t OR c.customerphone LIKE @t)
+            ORDER BY i.invoice_date DESC, i.invoice_id DESC
+            LIMIT @limit",
+            new { t = $"%{text}%", limit });
         return r.ToList();
     }
 
@@ -149,7 +178,7 @@ public class InvoiceService
         return r.ToList();
     }
 
-    public async Task<int> InsertAsync(Invoice inv, List<CartItem> cartItems, bool isWalkIn)
+    public async Task<int> InsertAsync(Invoice inv, List<CartItem> cartItems, DateTime? deliveryDate)
     {
         using var conn = _db.CreateConnection();
         await conn.OpenAsync();
@@ -204,11 +233,25 @@ public class InvoiceService
                         item.Quantity,
                         Notes    = item.Notes ?? (object)DBNull.Value
                     }, tx);
+
+                // Deduct sold quantity from stock for this outlet (only when both are known)
+                if (item.ProId.HasValue && inv.OutletId.HasValue)
+                {
+                    await conn.ExecuteAsync(@"
+                        UPDATE stocks
+                        SET quantity_sold = quantity_sold + @qty, last_updated = NOW()
+                        WHERE pro_id = @pid AND outlet_id = @oid",
+                        new { qty = item.Quantity, pid = item.ProId.Value, oid = inv.OutletId.Value }, tx);
+                }
             }
 
-            if (inv.TrialDate.HasValue)
+            // An Order is created whenever the cart has an "Unstitched" item (a stitching/tailoring
+            // job) or a trial date was set. Delivery Date is required by the caller in that case.
+            bool hasUnstitchedItem = cartItems.Any(c =>
+                string.Equals(c.Category, "Unstitched", StringComparison.OrdinalIgnoreCase));
+
+            if (inv.TrialDate.HasValue || hasUnstitchedItem)
             {
-                var delivery = inv.TrialDate.Value.AddDays(7);
                 await conn.ExecuteAsync(@"
                     INSERT INTO orders(invoice_id, customerid, customername, outlet_id, order_status, trial_date, delivery_date)
                     VALUES(@iid, @cid, @cname, @oid, 'Pending', @trial, @delivery)",
@@ -219,10 +262,15 @@ public class InvoiceService
                         cname    = inv.CustomerName,
                         oid      = inv.OutletId,
                         trial    = inv.TrialDate,
-                        delivery
+                        delivery = deliveryDate
                     }, tx);
 
                 int orderId = await conn.QuerySingleAsync<int>("SELECT LAST_INSERT_ID()", transaction: tx);
+
+                await conn.ExecuteAsync(@"
+                    INSERT INTO order_status_history(order_id, status, changed_by)
+                    VALUES(@oid, 'Pending', NULLIF(@by, ''))",
+                    new { oid = orderId, by = inv.CreatedBy ?? string.Empty }, tx);
 
                 foreach (var item in cartItems)
                 {
@@ -230,40 +278,6 @@ public class InvoiceService
                         INSERT INTO order_items(order_id, pro_id, product_name, quantity)
                         VALUES(@oid, @pid, @pname, @qty)",
                         new { oid = orderId, pid = item.ProId, pname = item.Name, qty = item.Quantity }, tx);
-                }
-            }
-            else
-            {
-                // Match by product name keywords OR by product category
-                var stitchingKeywords = new[] { "unstitched", "fabric", "cloth", "kapra", "suit", "kameez",
-                                                 "sherwani", "shalwar", "blazer", "coat", "trouser", "pant",
-                                                 "shirt", "waistcoat", "2-piece", "chord" };
-                bool hasStitchingItem = cartItems.Any(c =>
-                    stitchingKeywords.Any(k => c.Name.Contains(k, StringComparison.OrdinalIgnoreCase)) ||
-                    (c.Category != null && stitchingKeywords.Any(k => c.Category.Contains(k, StringComparison.OrdinalIgnoreCase))));
-
-                if (hasStitchingItem)
-                {
-                    await conn.ExecuteAsync(@"
-                        INSERT INTO orders(invoice_id, customerid, customername, outlet_id, order_status)
-                        VALUES(@iid, @cid, @cname, @oid, 'Pending')",
-                        new
-                        {
-                            iid   = newInvoiceId,
-                            cid   = inv.CustomerId,
-                            cname = inv.CustomerName,
-                            oid   = inv.OutletId
-                        }, tx);
-
-                    int orderId = await conn.QuerySingleAsync<int>("SELECT LAST_INSERT_ID()", transaction: tx);
-
-                    foreach (var item in cartItems)
-                    {
-                        await conn.ExecuteAsync(@"
-                            INSERT INTO order_items(order_id, pro_id, product_name, quantity)
-                            VALUES(@oid, @pid, @pname, @qty)",
-                            new { oid = orderId, pid = item.ProId, pname = item.Name, qty = item.Quantity }, tx);
-                    }
                 }
             }
 
@@ -290,6 +304,9 @@ public class InvoiceService
         using var tx = await conn.BeginTransactionAsync();
         try
         {
+            var outletId = await conn.QueryFirstOrDefaultAsync<int?>(
+                "SELECT outlet_id FROM invoices WHERE invoice_id=@id", new { id = invoiceId }, tx);
+
             await conn.ExecuteAsync(@"
                 INSERT INTO refunds(invoice_id, refund_amount, refund_reason, refund_date)
                 VALUES(@iid, @amt, @reason, @today)",
@@ -310,6 +327,16 @@ public class InvoiceService
                         qty   = item.Quantity,
                         amt   = item.UnitPrice * item.Quantity
                     }, tx);
+
+                // Refunded items go back into stock for the invoice's outlet
+                if (item.ProId.HasValue && outletId.HasValue)
+                {
+                    await conn.ExecuteAsync(@"
+                        UPDATE stocks
+                        SET quantity_sold = GREATEST(0, quantity_sold - @qty), last_updated = NOW()
+                        WHERE pro_id = @pid AND outlet_id = @oid",
+                        new { qty = item.Quantity, pid = item.ProId.Value, oid = outletId.Value }, tx);
+                }
             }
 
             await tx.CommitAsync();

@@ -47,6 +47,7 @@
                 <span class="card-title" style="margin:0">Shirt — @SelCustomer.CustomerName</span>
                 <button class="btn-print" @onclick="()=>PrintMeasurements(0)">🖨️ Print</button>
             </div>
+            <ScanUpload Scan="Scans.GetValueOrDefault(GShirt)" OnUpload="f => OnScanSelected(f, GShirt)" OnDelete="() => DeleteScan(GShirt)" />
             <div class="form-row cols-4">
                 <MeasureField Label="Length"   @bind-Value="Shirt.Length"   />
                 <MeasureField Label="Chest"    @bind-Value="Shirt.Chest"    />
@@ -70,6 +71,7 @@
                 <span class="card-title" style="margin:0">Pant — @SelCustomer.CustomerName</span>
                 <button class="btn-print" @onclick="()=>PrintMeasurements(1)">🖨️ Print</button>
             </div>
+            <ScanUpload Scan="Scans.GetValueOrDefault(GPant)" OnUpload="f => OnScanSelected(f, GPant)" OnDelete="() => DeleteScan(GPant)" />
             <div class="form-row cols-4">
                 <MeasureField Label="Waist"        @bind-Value="Pant.Waist"       />
                 <MeasureField Label="Hips"         @bind-Value="Pant.Hips"        />
@@ -95,6 +97,7 @@
                 <span class="card-title" style="margin:0">Waistcoat — @SelCustomer.CustomerName</span>
                 <button class="btn-print" @onclick="()=>PrintMeasurements(2)">🖨️ Print</button>
             </div>
+            <ScanUpload Scan="Scans.GetValueOrDefault(GWaistcoat)" OnUpload="f => OnScanSelected(f, GWaistcoat)" OnDelete="() => DeleteScan(GWaistcoat)" />
             <div class="form-row cols-4">
                 <MeasureField Label="Length"     @bind-Value="Wc.Length"    />
                 <MeasureField Label="Chest"      @bind-Value="Wc.Chest"     />
@@ -117,6 +120,7 @@
                 <span class="card-title" style="margin:0">Shalwar Kameez — @SelCustomer.CustomerName</span>
                 <button class="btn-print" @onclick="()=>PrintMeasurements(3)">🖨️ Print</button>
             </div>
+            <ScanUpload Scan="Scans.GetValueOrDefault(GShalwarKameez)" OnUpload="f => OnScanSelected(f, GShalwarKameez)" OnDelete="() => DeleteScan(GShalwarKameez)" />
             <div class="section-divider">Kameez</div>
             <div class="form-row cols-4">
                 <MeasureField Label="Length"   @bind-Value="SK.KLength"   />
@@ -155,6 +159,7 @@
                     <option>Coat</option><option>Sherwani</option><option>Blazer</option><option>2-Piece Jacket</option>
                 </select>
             </div>
+            <ScanUpload Scan="Scans.GetValueOrDefault(GCoat)" OnUpload="f => OnScanSelected(f, GCoat)" OnDelete="() => DeleteScan(GCoat)" />
             <div class="form-row cols-4">
                 <MeasureField Label="Length"      @bind-Value="Coat.Length"     />
                 <MeasureField Label="Chest"       @bind-Value="Coat.Chest"      />
@@ -181,6 +186,7 @@
                 <span class="card-title" style="margin:0">2-Piece Suit — @SelCustomer.CustomerName</span>
                 <button class="btn-print" @onclick="()=>PrintMeasurements(5)">🖨️ Print</button>
             </div>
+            <ScanUpload Scan="Scans.GetValueOrDefault(GSuit2Piece)" OnUpload="f => OnScanSelected(f, GSuit2Piece)" OnDelete="() => DeleteScan(GSuit2Piece)" />
             <div class="section-divider">Jacket</div>
             <div class="form-row cols-4">
                 <MeasureField Label="Length"      @bind-Value="Suit.JLength"     />
@@ -226,6 +232,19 @@
                         @if (!string.IsNullOrEmpty(LastOrderInfo)) { <div style="font-size:12px;color:#666;margin-top:4px">Last Order: @LastOrderInfo</div> }
                         <div style="font-size:11px;color:#555;margin-top:2px">Printed: @DateTime.Now.ToString("dd MMM yyyy HH:mm")</div>
                     </div>
+                    @if (PrintData.ScanDataUri != null)
+                    {
+                        <div style="margin-bottom:16px">
+                            @if (PrintData.ScanIsPdf)
+                            {
+                                <embed src="@PrintData.ScanDataUri" type="application/pdf" style="width:100%;height:420px;border-radius:6px;border:1px solid rgba(255,255,255,0.15)" />
+                            }
+                            else
+                            {
+                                <img src="@PrintData.ScanDataUri" style="max-width:100%;border-radius:6px;border:1px solid rgba(255,255,255,0.15)" />
+                            }
+                        </div>
+                    }
                     <!-- Measurements Table -->
                     <table style="width:100%;border-collapse:collapse">
                         <thead>
@@ -266,7 +285,13 @@
 
 @code {
     record MeasRow(string Label, string? Value);
-    class PrintModel { public string GarmentType=""; public List<MeasRow> Rows=new(); public string? Comments; }
+    class PrintModel { public string GarmentType=""; public List<MeasRow> Rows=new(); public string? Comments; public string? ScanDataUri; public bool ScanIsPdf; }
+
+    // Canonical garment-type keys — must match the keys used on the Orders page when
+    // pulling scans for the order slip print.
+    const string GShirt = "Shirt", GPant = "Pant", GWaistcoat = "Waistcoat",
+                 GShalwarKameez = "Shalwar Kameez", GCoat = "Coat / Sherwani", GSuit2Piece = "2-Piece Suit";
+    static readonly string[] AllGarmentTypes = { GShirt, GPant, GWaistcoat, GShalwarKameez, GCoat, GSuit2Piece };
 
     string Search="", Msg=""; bool IsErr, ShowPrint;
     List<Customer> Results=new();
@@ -274,6 +299,7 @@
     int Tab;
     string LastOrderInfo="";
     PrintModel? PrintData;
+    Dictionary<string, MeasurementScan?> Scans = new();
 
     ShirtMeasurement? Shirt;
     PantMeasurement? Pant;
@@ -303,12 +329,45 @@
         SK=await MeasureSvc.GetShalwarKameezAsync(id)??new ShalwarKameezMeasurement{CustomerId=id};
         Coat=await MeasureSvc.GetCoatAsync(id,"Coat")??new CoatMeasurement{CustomerId=id,CoatType="Coat"};
         Suit=await MeasureSvc.GetSuit2PieceAsync(id)??new Suit2PieceMeasurement{CustomerId=id};
+
+        foreach (var g in AllGarmentTypes)
+            Scans[g] = await MeasureSvc.GetScanAsync(id, g);
     }
 
     async Task LoadCoat() { if(SelCustomer==null||Coat==null)return; Coat=await MeasureSvc.GetCoatAsync(SelCustomer.CustomerId,Coat.CoatType)??new CoatMeasurement{CustomerId=SelCustomer.CustomerId,CoatType=Coat.CoatType}; }
 
+    async Task OnScanSelected(Microsoft.AspNetCore.Components.Forms.IBrowserFile file, string garmentType)
+    {
+        if (SelCustomer == null) return;
+        try
+        {
+            using var stream = file.OpenReadStream(8 * 1024 * 1024);
+            using var ms = new MemoryStream();
+            await stream.CopyToAsync(ms);
+            await MeasureSvc.SaveScanAsync(SelCustomer.CustomerId, garmentType, file.Name, file.ContentType, ms.ToArray());
+            Scans[garmentType] = await MeasureSvc.GetScanAsync(SelCustomer.CustomerId, garmentType);
+            Msg = $"{garmentType} scan uploaded."; IsErr = false;
+        }
+        catch (Exception ex) { Msg = ex.Message; IsErr = true; }
+    }
+
+    async Task DeleteScan(string garmentType)
+    {
+        if (SelCustomer == null) return;
+        try
+        {
+            await MeasureSvc.DeleteScanAsync(SelCustomer.CustomerId, garmentType);
+            Scans[garmentType] = null;
+            Msg = $"{garmentType} scan removed."; IsErr = false;
+        }
+        catch (Exception ex) { Msg = ex.Message; IsErr = true; }
+    }
+
     void PrintMeasurements(int tab)
     {
+        var garment = tab switch { 0 => GShirt, 1 => GPant, 2 => GWaistcoat, 3 => GShalwarKameez, 4 => GCoat, 5 => GSuit2Piece, _ => "" };
+        var scan = Scans.GetValueOrDefault(garment);
+
         PrintData = tab switch
         {
             0 => new PrintModel { GarmentType="Shirt", Comments=Shirt?.Comments, Rows= Shirt==null?new():new(){
@@ -335,6 +394,7 @@
                 new("Thigh",Suit.TThigh),new("Bottom",Suit.TBottom)} },
             _ => null
         };
+        if (PrintData != null && scan != null) { PrintData.ScanDataUri = scan.DataUri; PrintData.ScanIsPdf = scan.IsPdf; }
         ShowPrint = true;
     }
 

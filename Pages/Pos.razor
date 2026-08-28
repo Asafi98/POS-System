@@ -123,6 +123,15 @@
             <div class="card-title">Order Info</div>
             <div class="form-group"><label style="display:flex;align-items:center;gap:6px;cursor:pointer;font-size:11px;color:#777;font-weight:600;text-transform:uppercase"><input type="checkbox" @bind="HasTrial" /> Includes Stitching / Trial</label></div>
             @if (HasTrial) { <div class="form-group"><label>Trial Date</label><input type="date" class="form-control" @bind="TrialDate" /></div> }
+            @if (RequiresDelivery)
+            {
+                <div class="form-group">
+                    <label style="color:#ffd12c">Delivery Date *</label>
+                    <input type="date" class="form-control" value="@(DeliveryDate?.ToString("yyyy-MM-dd"))"
+                           @onchange="e => DeliveryDate = DateTime.TryParse(e.Value?.ToString(), out var d) ? d : (DateTime?)null" />
+                    <div style="font-size:11px;color:#888;margin-top:3px">Required — this order includes an Unstitched item or a trial.</div>
+                </div>
+            }
             <div class="form-group"><label>Notes (optional)</label><textarea class="form-control" rows="2" @bind="InvoiceNotes" placeholder="Special instructions..."></textarea></div>
         </div>
 
@@ -203,6 +212,7 @@
     string? LastScanned;
     bool IsWalkIn=true, HasTrial=false, IsDoorstep=false, IsErr, BarcodeMsgIsError;
     DateTime TrialDate = DateTime.Today.AddDays(7);
+    DateTime? DeliveryDate;
     decimal AmountPaid, DiscountPct, DiscountAmt, CustomerDue;
     string DiscountMode = "pct"; // "pct" or "amt"
     int SelOutletId;
@@ -211,6 +221,10 @@
     decimal Total => Subtotal - DiscountAmt;
     decimal Balance => Total - AmountPaid;
     decimal CartProfit => Cart.Sum(x => x.Profit) - DiscountAmt;
+
+    // Delivery Date is mandatory whenever this sale will create an Order —
+    // i.e. it includes an "Unstitched" item, or a trial date was set.
+    bool RequiresDelivery => HasTrial || Cart.Any(c => string.Equals(c.Category, "Unstitched", StringComparison.OrdinalIgnoreCase));
 
     void ToggleDiscountMode()
     {
@@ -295,11 +309,12 @@
     {
         if (!Cart.Any()) { Msg="Cart is empty."; IsErr=true; return; }
         if (!IsWalkIn && SelCustomer==null) { Msg="Please select a customer."; IsErr=true; return; }
+        if (RequiresDelivery && !DeliveryDate.HasValue) { Msg="Delivery Date is required for this order."; IsErr=true; return; }
         var cartItems = Cart.Select(x => new CartItem { ProId=x.ProId,Name=x.Name,Price=x.Price,Cost=x.Cost,Quantity=x.Quantity,Notes=x.Notes,Category=x.Category }).ToList();
         var inv = new Invoice { CustomerId=IsWalkIn?null:SelCustomer?.CustomerId, CustomerName=IsWalkIn?"Walk-In Customer":SelCustomer?.CustomerName??"", OutletId=SelOutletId>0?SelOutletId:null, IsDoorstep=IsDoorstep, PaymentType=SelPayment, DiscountPct=DiscountPct, DiscountAmount=DiscountAmt, AmountPayed=AmountPaid, TrialDate=HasTrial?TrialDate:null, InvoiceNotes=InvoiceNotes };
         try
         {
-            var newId = await InvoiceSvc.InsertAsync(inv, cartItems, IsWalkIn);
+            var newId = await InvoiceSvc.InsertAsync(inv, cartItems, DeliveryDate);
             Msg = $"✓ Sale #{newId} done! Total: Rs.{Total:N2}  " + (Balance<=0?$"Change: Rs.{Math.Abs(Balance):N2}":$"Balance Due: Rs.{Balance:N2}");
             IsErr = false; 
             
@@ -363,7 +378,7 @@
     void ClearAll()
     {
         Cart.Clear(); SearchTxt=""; BarcodeInput=""; BarcodeMsg=""; CustSearch=""; SelCustomer=null; LastScanned=null;
-        IsWalkIn=true; HasTrial=false; IsDoorstep=false; InvoiceNotes="";
+        IsWalkIn=true; HasTrial=false; IsDoorstep=false; InvoiceNotes=""; DeliveryDate=null;
         SelPayment=PaymentTypes.FirstOrDefault()?.TypeName??"Cash"; AmountPaid=0; DiscountPct=0; DiscountAmt=0; DiscountMode="pct"; CustomerDue=0; SelOutletId=0;
     }
 }

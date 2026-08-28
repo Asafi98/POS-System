@@ -1,7 +1,11 @@
 @page "/"
 @inject DashboardService DashSvc
 @inject OrderService OrderSvc
+@inject AuthService AuthSvc
+@inject NavigationManager Nav
 
+@if (AuthSvc.LoggedInRole == "Admin")
+{
 <div class="page-header">
     <h1>Dashboard</h1>
     <p>@DateTime.Now.ToString("dddd, dd MMMM yyyy")</p>
@@ -59,7 +63,7 @@
 }
 
 <!-- Charts row -->
-<div style="display:grid;grid-template-columns:2fr 1fr;gap:18px;margin-bottom:18px">
+<div class="dash-charts">
     <div class="card">
         <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:14px">
             <span class="card-title" style="margin:0">Monthly Sales</span>
@@ -169,6 +173,7 @@
         </table>
     </div>
 </div>
+}
 
 @code {
     DashboardStats? Stats;
@@ -179,6 +184,15 @@
 
     protected override async Task OnInitializedAsync()
     {
+        // Dashboard is Admin-only — direct navigation by any other role is bounced away.
+        if (AuthSvc.LoggedInRole != "Admin")
+        {
+            if (AuthSvc.CanAccess("/pos")) Nav.NavigateTo("/pos", forceLoad: false);
+            else if (AuthSvc.AllowedPages.Any()) Nav.NavigateTo(AuthSvc.AllowedPages.First(), forceLoad: false);
+            else Nav.NavigateTo("/invoices", forceLoad: false);
+            return;
+        }
+
         Stats         = await DashSvc.GetStatsAsync();
         MonthlySales  = await DashSvc.GetMonthlySalesAsync(SelMonth, SelYear);
         TopProducts   = await DashSvc.GetTopProductsAsync(5);

@@ -137,6 +137,7 @@ public class Invoice
     public int InvoiceId { get; set; }
     public int? CustomerId { get; set; }
     public string CustomerName { get; set; } = "";
+    public string? CustomerPhone { get; set; }
     public int? OutletId { get; set; }
     public string? OutletName { get; set; }
     public bool IsDoorstep { get; set; }
@@ -191,15 +192,18 @@ public class Order
             ? string.Join(", ", Items.Select(i => $"{i.ProductName} ×{i.Quantity}"))
             : "—";
 
-    private static readonly HashSet<string> UnstitchedKeywords =
-        new(StringComparer.OrdinalIgnoreCase) { "unstitched", "fabric", "cloth", "kapra" };
-
+    // Orders page only ever shows orders whose item category is exactly "Unstitched"
     public bool HasUnstitched =>
-        Items.Any(i =>
-            (i.ProCat != null && UnstitchedKeywords.Any(k => i.ProCat.Contains(k, StringComparison.OrdinalIgnoreCase))) ||
-            UnstitchedKeywords.Any(k =>
-                i.ProductName.Contains(k, StringComparison.OrdinalIgnoreCase) ||
-                (i.ItemNotes ?? "").Contains(k, StringComparison.OrdinalIgnoreCase)));
+        Items.Any(i => string.Equals(i.ProCat, "Unstitched", StringComparison.OrdinalIgnoreCase));
+}
+
+public class OrderStatusHistory
+{
+    public int HistoryId { get; set; }
+    public int OrderId { get; set; }
+    public string Status { get; set; } = "";
+    public DateTime ChangedAt { get; set; }
+    public string? ChangedBy { get; set; }
 }
 
 public class OrderItem
@@ -371,6 +375,21 @@ public class CoatMeasurement
     public string? Collar { get; set; }
     public string? Lapel { get; set; }
     public string? Comments { get; set; }
+}
+
+public class MeasurementScan
+{
+    public int ScanId { get; set; }
+    public int CustomerId { get; set; }
+    public string GarmentType { get; set; } = "";
+    public string? FileName { get; set; }
+    public string ContentType { get; set; } = "";
+    public byte[] FileData { get; set; } = Array.Empty<byte>();
+    public DateTime UploadedAt { get; set; }
+
+    public string DataUri => $"data:{ContentType};base64,{Convert.ToBase64String(FileData)}";
+    public bool IsImage => ContentType.StartsWith("image/", StringComparison.OrdinalIgnoreCase);
+    public bool IsPdf => ContentType.Equals("application/pdf", StringComparison.OrdinalIgnoreCase);
 }
 
 public class Suit2PieceMeasurement

@@ -1,0 +1,54 @@
+@* Shared/ScanUpload.razor — "scan the size form" uploader used on each measurement tab *@
+<div style="margin:14px 0;padding:12px;background:rgba(255,255,255,0.03);border:1px dashed rgba(255,255,255,0.15);border-radius:8px">
+    <div style="font-size:11px;font-weight:700;color:#888;text-transform:uppercase;letter-spacing:.5px;margin-bottom:8px">📎 Scanned Size Form (optional)</div>
+    @if (Scan != null)
+    {
+        <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap">
+            @if (Scan.IsImage)
+            {
+                <img src="@Scan.DataUri" style="max-width:140px;max-height:100px;border-radius:6px;border:1px solid rgba(255,255,255,0.15);object-fit:cover" />
+            }
+            else
+            {
+                <div style="font-size:28px">📄</div>
+            }
+            <div style="font-size:12px;color:#aaa">
+                <div>@(Scan.FileName ?? "scanned-form")</div>
+                <div style="color:#666;font-size:11px">Uploaded @Scan.UploadedAt.ToString("dd MMM yyyy, hh:mm tt")</div>
+            </div>
+            <div style="margin-left:auto;display:flex;gap:6px;align-items:center">
+                <label class="btn btn-ghost btn-sm" style="cursor:pointer;margin-bottom:0">
+                    Replace
+                    <InputFile OnChange="HandleSelected" accept="image/*,application/pdf" style="display:none" />
+                </label>
+                <button class="btn btn-danger btn-sm" @onclick="HandleDelete">Remove</button>
+            </div>
+        </div>
+    }
+    else
+    {
+        <InputFile OnChange="HandleSelected" accept="image/*,application/pdf" />
+        <div style="font-size:11px;color:#666;margin-top:4px">Scan the paper size form and upload it here instead of typing — image or PDF, up to 8MB.</div>
+    }
+    @if (!string.IsNullOrEmpty(Error)) { <div style="color:#ff6060;font-size:11px;margin-top:6px">@Error</div> }
+</div>
+
+@code {
+    [Parameter] public MeasurementScan? Scan { get; set; }
+    [Parameter] public EventCallback<IBrowserFile> OnUpload { get; set; }
+    [Parameter] public EventCallback OnDelete { get; set; }
+
+    string? Error;
+    const long MaxSize = 8 * 1024 * 1024;
+
+    async Task HandleSelected(InputFileChangeEventArgs e)
+    {
+        Error = null;
+        if (e.File.Size > MaxSize) { Error = "File too large — max 8MB."; return; }
+        var ct = e.File.ContentType;
+        if (!ct.StartsWith("image/") && ct != "application/pdf") { Error = "Please choose an image or PDF file."; return; }
+        await OnUpload.InvokeAsync(e.File);
+    }
+
+    async Task HandleDelete() => await OnDelete.InvokeAsync();
+}

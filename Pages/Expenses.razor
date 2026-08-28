@@ -7,7 +7,7 @@
 <div class="page-header"><h1>💸 Expenses</h1><p>Track all shop and factory expenses</p></div>
 @if (!string.IsNullOrEmpty(Msg)) { <div class="alert @(IsErr?"alert-error":"alert-success")">@Msg</div> }
 
-<div style="display:grid;grid-template-columns:1fr 340px;gap:18px">
+<div class="split-layout">
     <div>
         <div class="card" style="padding:12px;margin-bottom:0">
             <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:flex-end">

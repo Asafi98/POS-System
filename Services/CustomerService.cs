@@ -34,16 +34,6 @@ public class CustomerService
         return r.ToList();
     }
 
-    public async Task<Customer?> GetByIdAsync(int id)
-    {
-        using var conn = _db.CreateConnection();
-        return await conn.QueryFirstOrDefaultAsync<Customer>(@"
-            SELECT customerid AS CustomerId, customername AS CustomerName,
-                   customerphone AS CustomerPhone, customeraddress AS CustomerAddress,
-                   customer_email AS CustomerEmail, customer_notes AS CustomerNotes
-            FROM customer WHERE customerid=@id", new { id });
-    }
-
     public async Task<int> AddAsync(Customer c)
     {
         using var conn = _db.CreateConnection();
@@ -119,18 +109,63 @@ public class CustomerService
     public async Task RecordPaymentAsync(CustomerPayment cp)
     {
         using var conn = _db.CreateConnection();
-        await conn.ExecuteAsync(@"
-            INSERT INTO customer_payments(customerid, invoice_id, amount_received, payment_date, payment_method, payment_notes)
-            VALUES(@CustomerId, @InvoiceId, @AmountReceived, @PaymentDate,
-                   NULLIF(@PaymentMethod, ''), NULLIF(@PaymentNotes, ''))",
-            new
+        await conn.OpenAsync();
+        using var tx = await conn.BeginTransactionAsync();
+        try
+        {
+            await conn.ExecuteAsync(@"
+                INSERT INTO customer_payments(customerid, invoice_id, amount_received, payment_date, payment_method, payment_notes)
+                VALUES(@CustomerId, @InvoiceId, @AmountReceived, @PaymentDate,
+                       NULLIF(@PaymentMethod, ''), NULLIF(@PaymentNotes, ''))",
+                new
+                {
+                    cp.CustomerId,
+                    InvoiceId     = cp.InvoiceId,
+                    cp.AmountReceived,
+                    cp.PaymentDate,
+                    PaymentMethod = cp.PaymentMethod ?? string.Empty,
+                    PaymentNotes  = cp.PaymentNotes  ?? string.Empty
+                }, tx);
+
+            if (cp.InvoiceId.HasValue)
             {
-                cp.CustomerId,
-                InvoiceId     = cp.InvoiceId,
-                cp.AmountReceived,
-                cp.PaymentDate,
-                PaymentMethod = cp.PaymentMethod ?? string.Empty,
-                PaymentNotes  = cp.PaymentNotes  ?? string.Empty
-            });
+                // Payment against a specific invoice
+                await conn.ExecuteAsync(@"
+                    UPDATE invoices
+                    SET amount_payed = amount_payed + @amt,
+                        balance      = GREATEST(0, balance - @amt)
+                    WHERE invoice_id = @iid",
+                    new { amt = cp.AmountReceived, iid = cp.InvoiceId.Value }, tx);
+            }
+            else
+            {
+                // General payment against the customer's balance — apply FIFO
+                // (oldest invoice first) across all of their open invoices.
+                var openInvoices = (await conn.QueryAsync<OpenInvoiceRow>(@"
+                    SELECT invoice_id AS InvoiceId, balance AS Balance
+                    FROM invoices
+                    WHERE customerid=@id AND balance>0 AND is_void=0
+                    ORDER BY invoice_date, invoice_id",
+                    new { id = cp.CustomerId }, tx)).ToList();
+
+                decimal remaining = cp.AmountReceived;
+                foreach (var inv in openInvoices)
+                {
+                    if (remaining <= 0) break;
+                    decimal applied = Math.Min(remaining, inv.Balance);
+                    await conn.ExecuteAsync(@"
+                        UPDATE invoices
+                        SET amount_payed = amount_payed + @amt, balance = balance - @amt
+                        WHERE invoice_id = @iid",
+                        new { amt = applied, iid = inv.InvoiceId }, tx);
+                    remaining -= applied;
+                }
+            }
+
+            await tx.CommitAsync();
+        }
+        catch { await tx.RollbackAsync(); throw; }
     }
+
+    record OpenInvoiceRow(int InvoiceId, decimal Balance);
 }

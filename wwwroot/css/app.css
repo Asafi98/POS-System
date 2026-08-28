@@ -136,6 +136,8 @@ textarea.form-control{resize:vertical;min-height:70px}
 .badge-danger {background:rgba(255,80,80,.15);color:var(--red)}
 .badge-info   {background:rgba(96,170,255,.15);color:var(--blue)}
 .badge-purple {background:rgba(180,100,255,.15);color:#c07aff}
+.badge-teal   {background:rgba(20,184,166,.15);color:#2dd4bf}
+.badge-slate  {background:rgba(148,163,184,.18);color:#94a3b8}
 
 /* ── AUTOCOMPLETE ── */
 .autocomplete-wrap{position:relative}
@@ -198,6 +200,14 @@ textarea.form-control{resize:vertical;min-height:70px}
 .login-logo h1{font-size:22px;font-weight:700;color:#fff;margin:10px 0 4px}
 .login-logo p{color:var(--faint);font-size:13px}
 
+/* ── SPLIT LAYOUT (list + side form, used across list/detail pages) ── */
+.split-layout{display:grid;grid-template-columns:1fr 340px;gap:18px}
+.split-layout.narrow{grid-template-columns:1fr 320px}
+.split-layout.wide{grid-template-columns:1fr 380px}
+
+/* ── DASHBOARD CHARTS ROW ── */
+.dash-charts{display:grid;grid-template-columns:2fr 1fr;gap:18px;margin-bottom:18px}
+
 /* ── SIDEBAR FOOTER ── */
 .sidebar-footer{border-top:1px solid var(--border);padding:12px;margin-top:auto}
 .logged-in-user{display:flex;align-items:center;gap:10px;padding:8px;margin-bottom:8px;overflow:hidden}
@@ -227,6 +237,8 @@ textarea.form-control{resize:vertical;min-height:70px}
   .pos-layout{grid-template-columns:1fr;height:auto}
   .pos-right{overflow-y:unset}
   .cart-table{max-height:300px}
+  .split-layout,.split-layout.narrow,.split-layout.wide{grid-template-columns:1fr 260px}
+  .dash-charts{grid-template-columns:1fr}
 }
 
 /* Mobile <640px */
@@ -253,6 +265,7 @@ textarea.form-control{resize:vertical;min-height:70px}
   .stat-value{font-size:18px}
   .stat-label{font-size:10px}
   .form-row.cols-2,.form-row.cols-3,.form-row.cols-4{grid-template-columns:1fr}
+  .split-layout,.split-layout.narrow,.split-layout.wide{grid-template-columns:1fr}
   .pos-layout{grid-template-columns:1fr;height:auto;gap:10px}
   .cart-table{max-height:220px;overflow-y:auto}
   thead th{padding:7px 8px;font-size:10px}

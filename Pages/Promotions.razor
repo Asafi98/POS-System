@@ -5,7 +5,7 @@
 <div class="page-header"><h1>🎯 Promotions</h1><p>Manage discount promotions and seasonal sales</p></div>
 @if (!string.IsNullOrEmpty(Msg)) { <div class="alert @(IsErr?"alert-error":"alert-success")">@Msg</div> }
 
-<div style="display:grid;grid-template-columns:1fr 340px;gap:18px">
+<div class="split-layout">
     <div class="card">
         <div class="table-wrap">
             <table>

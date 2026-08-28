@@ -25,8 +25,11 @@ public class DbConnectionFactory
             ? "NewBranchConnection"
             : "MalirConnection";
 
-        var connStr = _config.GetConnectionString(key)
-            ?? throw new InvalidOperationException($"Connection string '{key}' not found in appsettings.");
+        var connStr = _config.GetConnectionString(key);
+        if (string.IsNullOrWhiteSpace(connStr))
+            throw new InvalidOperationException(
+                $"Connection string '{key}' is not set. In production, set it via the " +
+                $"ConnectionStrings__{key} environment variable (appsettings.json intentionally ships blank).");
 
         return new MySqlConnection(connStr);
     }

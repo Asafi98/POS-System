@@ -9,7 +9,7 @@
 
 @if (!string.IsNullOrEmpty(Msg)) { <div class="alert @(IsErr?"alert-error":"alert-success")">@Msg</div> }
 
-<div style="display:grid;grid-template-columns:1fr 320px;gap:18px">
+<div class="split-layout narrow">
     <div>
         <div class="card" style="padding:12px">
             <input class="form-control" placeholder="Search by name or phone..."
