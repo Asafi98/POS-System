@@ -261,6 +261,7 @@
     int? RecLinkedInvoiceId;
     Customer? RecCustomer;
     List<Customer> RecCustResults = new();
+    readonly Debouncer _recCustSearchDebounce = new();
 
     protected override async Task OnInitializedAsync()
     {
@@ -357,7 +358,11 @@
     async Task OnRecCustSearch(ChangeEventArgs e)
     {
         RecCustSearch = e.Value?.ToString() ?? "";
-        RecCustResults = RecCustSearch.Length >= 2 ? await CustomerSvc.SearchAsync(RecCustSearch) : new();
+        await _recCustSearchDebounce.DebounceAsync(async () =>
+        {
+            RecCustResults = RecCustSearch.Length >= 2 ? await CustomerSvc.SearchAsync(RecCustSearch) : new();
+            StateHasChanged();
+        });
     }
 
     async Task SelectRecCust(Customer c)

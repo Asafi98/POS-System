@@ -295,6 +295,7 @@
 
     string Search="", Msg=""; bool IsErr, ShowPrint;
     List<Customer> Results=new();
+    readonly Debouncer _searchDebounce = new();
     Customer? SelCustomer;
     int Tab;
     string LastOrderInfo="";
@@ -308,7 +309,15 @@
     CoatMeasurement? Coat;
     Suit2PieceMeasurement? Suit;
 
-    async Task OnSearch(ChangeEventArgs e) { Search=e.Value?.ToString()??""; Results=Search.Length>=2?await CustomerSvc.SearchAsync(Search):new(); }
+    async Task OnSearch(ChangeEventArgs e)
+    {
+        Search = e.Value?.ToString() ?? "";
+        await _searchDebounce.DebounceAsync(async () =>
+        {
+            Results = Search.Length >= 2 ? await CustomerSvc.SearchAsync(Search) : new();
+            StateHasChanged();
+        });
+    }
 
     async Task SelectCustomer(Customer c)
     {

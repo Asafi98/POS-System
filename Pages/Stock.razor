@@ -143,6 +143,7 @@
     int Tab, AddOutletId, AddQty = 1, AddReorder = 5;
     string Search = "", OutletFilter = "", Msg = "", AddSearch = "";
     bool IsErr;
+    readonly Debouncer _addSearchDebounce = new();
 
     protected override async Task OnInitializedAsync()
     {
@@ -159,7 +160,11 @@
     async Task OnAddSearch(ChangeEventArgs e)
     {
         AddSearch = e.Value?.ToString() ?? "";
-        AddResults = AddSearch.Length >= 1 ? await ProductSvc.SearchAsync(AddSearch) : new();
+        await _addSearchDebounce.DebounceAsync(async () =>
+        {
+            AddResults = AddSearch.Length >= 1 ? await ProductSvc.SearchAsync(AddSearch) : new();
+            StateHasChanged();
+        });
     }
 
     void SelectAddProduct(Product p) { SelAddProduct = p; AddSearch = p.ProName; AddResults.Clear(); }

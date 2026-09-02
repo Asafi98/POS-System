@@ -206,6 +206,9 @@
     List<Product> SearchResults = new();
     List<Customer> CustResults = new();
     List<Outlet> Outlets = new();
+    readonly Debouncer _searchDebounce = new();
+    readonly Debouncer _barcodeDebounce = new();
+    readonly Debouncer _custSearchDebounce = new();
     List<PaymentTypeModel> PaymentTypes = new();
     Customer? SelCustomer;
     string SearchTxt="", BarcodeInput="", CustSearch="", SelPayment="Cash", InvoiceNotes="", Msg="", BarcodeMsg="";
@@ -259,17 +262,27 @@
         if (PaymentTypes.Any()) SelPayment = PaymentTypes.First().TypeName;
     }
 
-    async Task OnSearch(ChangeEventArgs e) { SearchTxt = e.Value?.ToString() ?? ""; SearchResults = SearchTxt.Length >= 1 ? await ProductSvc.SearchAsync(SearchTxt) : new(); }
+    async Task OnSearch(ChangeEventArgs e)
+    {
+        SearchTxt = e.Value?.ToString() ?? "";
+        await _searchDebounce.DebounceAsync(async () =>
+        {
+            SearchResults = SearchTxt.Length >= 1 ? await ProductSvc.SearchAsync(SearchTxt) : new();
+            StateHasChanged();
+        });
+    }
 
     async Task OnBarcodeInput(ChangeEventArgs e)
     {
         BarcodeInput = e.Value?.ToString() ?? "";
-        if (BarcodeInput.Length >= 3)
+        if (BarcodeInput.Length < 3) return;
+        await _barcodeDebounce.DebounceAsync(async () =>
         {
             var results = await ProductSvc.SearchAsync(BarcodeInput);
             var exact = results.FirstOrDefault(p => p.ProBarcode?.Equals(BarcodeInput, StringComparison.OrdinalIgnoreCase) == true);
             if (exact != null) { AddToCartFromBarcode(exact); BarcodeInput = ""; BarcodeMsg = $"✓ {exact.ProName} added"; BarcodeMsgIsError = false; }
-        }
+            StateHasChanged();
+        });
     }
 
     async Task OnBarcodeKeyDown(KeyboardEventArgs e)
@@ -301,7 +314,15 @@
     void ChangeQty(PosCartItem item, ChangeEventArgs e) => item.Quantity = int.TryParse(e.Value?.ToString(), out int q) ? Math.Max(1,q) : 1;
     void ChangePrice(PosCartItem item, ChangeEventArgs e) { if (decimal.TryParse(e.Value?.ToString(), out decimal p) && p >= 0) item.Price = p; }
 
-    async Task OnCustSearch(ChangeEventArgs e) { CustSearch=e.Value?.ToString()??""; CustResults=CustSearch.Length>=2?await CustomerSvc.SearchAsync(CustSearch):new(); }
+    async Task OnCustSearch(ChangeEventArgs e)
+    {
+        CustSearch = e.Value?.ToString() ?? "";
+        await _custSearchDebounce.DebounceAsync(async () =>
+        {
+            CustResults = CustSearch.Length >= 2 ? await CustomerSvc.SearchAsync(CustSearch) : new();
+            StateHasChanged();
+        });
+    }
 
     async Task SelectCustomer(Customer c) { SelCustomer=c; CustSearch=c.CustomerName; CustResults.Clear(); CustomerDue=await CustomerSvc.GetOutstandingBalanceAsync(c.CustomerId); }
 

@@ -154,7 +154,11 @@ public class Invoice
     public string? CreatedBy { get; set; }
     public bool IsVoid { get; set; }
     public int ItemCount { get; set; }
-    public string InvoiceType { get; set; } = "Sale"; // Sale | Recovery
+
+    // Derived, not stored: a Recovery invoice (created via InsertRecoveryAsync)
+    // never has invoice_items rows, while a real Sale always has at least one.
+    // Any query that needs this to be accurate MUST select ItemCount.
+    public string InvoiceType => ItemCount == 0 ? "Recovery" : "Sale";
 }
 
 public class InvoiceItem

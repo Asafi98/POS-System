@@ -141,7 +141,8 @@ public class InvoiceService
                    i.total_amount AS TotalAmount, i.amount_payed AS AmountPayed,
                    i.balance AS Balance, i.trial_date AS TrialDate,
                    i.invoice_date AS InvoiceDate, i.invoice_notes AS InvoiceNotes,
-                   i.created_by AS CreatedBy, i.is_void AS IsVoid
+                   i.created_by AS CreatedBy, i.is_void AS IsVoid,
+                   (SELECT COUNT(*) FROM invoice_items ii WHERE ii.invoice_id=i.invoice_id) AS ItemCount
             FROM invoices i
             LEFT JOIN outlets o ON i.outlet_id=o.outlet_id
             WHERE i.invoice_id=@id", new { id });

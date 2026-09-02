@@ -883,7 +883,8 @@ public class ReportService
                    i.payment_type AS PaymentType, i.subtotal AS Subtotal,
                    i.discount_amount AS DiscountAmount, i.total_amount AS TotalAmount,
                    i.amount_payed AS AmountPayed, i.balance AS Balance,
-                   i.invoice_date AS InvoiceDate, i.is_void AS IsVoid
+                   i.invoice_date AS InvoiceDate, i.is_void AS IsVoid,
+                   (SELECT COUNT(*) FROM invoice_items ii WHERE ii.invoice_id=i.invoice_id) AS ItemCount
             FROM invoices i
             LEFT JOIN outlets o ON i.outlet_id = o.outlet_id
             WHERE i.invoice_date BETWEEN @s AND @e AND i.is_void = 0
@@ -984,36 +985,42 @@ public class ReportService
         // ║ CALCULATE ALL KPIs AND METRICS FOR FINANCE REPORTING                 ║
         // ╚════════════════════════════════════════════════════════════════════════╝
         
-        decimal totalSales = invoices.Sum(x => x.TotalAmount);
+        // Recovery invoices (payment-only, zero line items) are real cash movements
+        // but not product sales — they must not inflate Total Sales / profit / averages.
+        var salesInvoices = invoices.Where(x => x.InvoiceType == "Sale").ToList();
+
+        decimal totalSales = salesInvoices.Sum(x => x.TotalAmount);
         decimal totalExpenses = expenses.Sum(x => x.ExpenseAmount);
-        
-        // FIXED: Correct NET calculation (was using wrong data)
+
+        // Cash received legitimately includes recovery payments — they're real money in
         decimal totalCashReceived = invoices.Sum(x => x.AmountPayed);
         decimal totalOutstanding = invoices.Sum(x => x.Balance);
         decimal netProfit = totalSales - totalExpenses;
-        
+
         // Calculate KPIs
         decimal cashCollectionRate = totalSales > 0 ? (totalCashReceived / totalSales) * 100 : 0;
         decimal outstandingPercentage = totalSales > 0 ? (totalOutstanding / totalSales) * 100 : 0;
-        decimal averageInvoiceValue = invoices.Count > 0 ? totalSales / invoices.Count : 0;
+        decimal averageInvoiceValue = salesInvoices.Count > 0 ? totalSales / salesInvoices.Count : 0;
         decimal expensePercentage = totalSales > 0 ? (totalExpenses / totalSales) * 100 : 0;
-        
-        // Invoice Status Breakdown
-        int fullyPaidCount = invoices.Count(x => x.Balance == 0 && x.AmountPayed > 0);
-        int creditCount = invoices.Count(x => x.Balance > 0 && x.AmountPayed == 0);
-        int partiallyPaidCount = invoices.Count(x => x.Balance > 0 && x.AmountPayed > 0);
-        decimal creditAmount = invoices.Where(x => x.AmountPayed == 0).Sum(x => x.TotalAmount);
-        decimal partiallyPaidAmount = invoices.Where(x => x.AmountPayed > 0 && x.Balance > 0).Sum(x => x.AmountPayed);
-        decimal partiallyPaidOutstanding = invoices.Where(x => x.AmountPayed > 0 && x.Balance > 0).Sum(x => x.Balance);
-        
-        // Payment Method Breakdown
+
+        // Invoice Status Breakdown — sales invoices only (recovery invoices always
+        // show balance=0/amount_payed>0, which would otherwise inflate "Fully Paid")
+        int fullyPaidCount = salesInvoices.Count(x => x.Balance == 0 && x.AmountPayed > 0);
+        int creditCount = salesInvoices.Count(x => x.Balance > 0 && x.AmountPayed == 0);
+        int partiallyPaidCount = salesInvoices.Count(x => x.Balance > 0 && x.AmountPayed > 0);
+        decimal creditAmount = salesInvoices.Where(x => x.AmountPayed == 0).Sum(x => x.TotalAmount);
+        decimal partiallyPaidAmount = salesInvoices.Where(x => x.AmountPayed > 0 && x.Balance > 0).Sum(x => x.AmountPayed);
+        decimal partiallyPaidOutstanding = salesInvoices.Where(x => x.AmountPayed > 0 && x.Balance > 0).Sum(x => x.Balance);
+
+        // Payment Method Breakdown — this is "cash received by method", so recovery
+        // payments correctly stay included here (all invoices, not just sales)
         var paymentsByMethod = invoices
             .GroupBy(x => x.PaymentType)
             .Where(g => g.Sum(x => x.AmountPayed) > 0)
             .ToDictionary(g => g.Key ?? "Unknown", g => g.Sum(x => x.AmountPayed));
-        
-        // Top Customers by Sales
-        var topCustomers = invoices
+
+        // Top Customers by Sales — sales invoices only (a recovery payment isn't a sale)
+        var topCustomers = salesInvoices
             .Where(x => !string.IsNullOrEmpty(x.CustomerName) && x.CustomerName != "Walk-In Customer")
             .GroupBy(x => x.CustomerName)
             .Select(g => (CustomerName: g.Key, Sales: g.Sum(x => x.TotalAmount), Outstanding: g.Sum(x => x.Balance)))

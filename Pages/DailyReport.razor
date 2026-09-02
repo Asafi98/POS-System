@@ -48,7 +48,7 @@ else if (Report != null)
 
         <!-- KPI summary cards (screen only – replaced by clean boxes in print) -->
         <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin-bottom:20px" class="no-print">
-            <div class="stat-card"><span class="stat-label">Total Sales</span><span class="stat-value">Rs.&nbsp;@Report.TotalSales.ToString("N0")</span><span class="stat-sub">@Report.Invoices.Count invoice(s)</span></div>
+            <div class="stat-card"><span class="stat-label">Total Sales</span><span class="stat-value">Rs.&nbsp;@Report.TotalSales.ToString("N0")</span><span class="stat-sub">@Report.Invoices.Count(x => x.InvoiceType == "Sale") sale invoice(s)</span></div>
             <div class="stat-card green"><span class="stat-label">Cash Received</span><span class="stat-value">Rs.&nbsp;@Report.TotalCashReceived.ToString("N0")</span><span class="stat-sub">@Report.CashCollectionRate.ToString("F1")% collection rate</span></div>
             <div class="stat-card" style="background:linear-gradient(135deg,#ff9500 0%,#ff6b00 100%);color:white"><span class="stat-label">Outstanding Balance</span><span class="stat-value">Rs.&nbsp;@Report.TotalOutstanding.ToString("N0")</span><span class="stat-sub">@Report.OutstandingPercentage.ToString("F1")% of sales</span></div>
             <div class="stat-card red"><span class="stat-label">Total Expenses</span><span class="stat-value">Rs.&nbsp;@Report.TotalExpenses.ToString("N0")</span><span class="stat-sub">@Report.Expenses.Count expense(s) (@Report.ExpensePercentage.ToString("F1")%)</span></div>
@@ -65,7 +65,7 @@ else if (Report != null)
                     <table>
                         <thead>
                             <tr>
-                                <th>Invoice#</th><th>Date</th><th>Customer</th><th>Outlet</th>
+                                <th>Invoice#</th><th>Type</th><th>Date</th><th>Customer</th><th>Outlet</th>
                                 <th>Items Ordered</th><th>Payment</th>
                                 <th style="text-align:right">Total</th>
                                 <th style="text-align:right">Paid</th>
@@ -78,6 +78,12 @@ else if (Report != null)
                                 var items = Report.InvoiceItems.TryGetValue(inv.InvoiceId, out var it) ? it : new();
                                 <tr>
                                     <td><strong>#@inv.InvoiceId</strong></td>
+                                    <td>
+                                        @if (inv.InvoiceType == "Recovery")
+                                        { <span class="badge badge-success">💳 Recovery</span> }
+                                        else
+                                        { <span class="badge badge-info">🛒 Sale</span> }
+                                    </td>
                                     <td style="font-size:12px;white-space:nowrap">@inv.InvoiceDate.ToString("dd MMM yyyy")</td>
                                     <td style="font-weight:500">@inv.CustomerName</td>
                                     <td style="color:#888;font-size:12px">@(inv.OutletName ?? "—")</td>
@@ -110,7 +116,7 @@ else if (Report != null)
                         </tbody>
                         <tfoot>
                             <tr style="background:rgba(255,209,44,0.06)">
-                                <td colspan="6" style="font-weight:700;text-align:right;color:#aaa;font-size:12px">TOTALS</td>
+                                <td colspan="7" style="font-weight:700;text-align:right;color:#aaa;font-size:12px">TOTALS (all rows incl. recovery)</td>
                                 <td style="text-align:right;font-weight:700;color:#ffd12c">Rs.&nbsp;@Report.Invoices.Sum(x=>x.TotalAmount).ToString("N2")</td>
                                 <td style="text-align:right;font-weight:700;color:#25c850">Rs.&nbsp;@Report.Invoices.Sum(x=>x.AmountPayed).ToString("N2")</td>
                                 <td style="text-align:right;font-weight:700;color:#ff6060">Rs.&nbsp;@Report.Invoices.Sum(x=>x.Balance).ToString("N2")</td>
