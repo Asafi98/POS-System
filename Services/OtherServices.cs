@@ -794,20 +794,24 @@ public class DashboardService
     {
         using var conn = _db.CreateConnection();
         var r = await conn.QueryAsync<DailySales>(@"
-            SELECT i.invoice_date AS SaleDate,
+            SELECT DATE(i.invoice_date) AS SaleDate,
                    DAY(i.invoice_date) AS SaleDay,
-                   o.outlet_name AS OutletName,
-                   COUNT(DISTINCT i.invoice_id) AS TotalInvoices,
-                   IFNULL(SUM(ii.quantity),0) AS TotalUnits,
-                   IFNULL(SUM(i.total_amount),0) AS GrossRevenue,
-                   IFNULL(SUM((ii.unit_price - ii.product_cost) * ii.quantity),0) AS GrossProfit,
-                   IFNULL(SUM(i.discount_amount),0) AS TotalDiscounts
+                   COUNT(*) AS TotalInvoices,
+                   IFNULL(SUM(sub.units), 0) AS TotalUnits,
+                   IFNULL(SUM(i.total_amount), 0) AS GrossRevenue,
+                   IFNULL(SUM(sub.item_profit), 0) AS GrossProfit,
+                   IFNULL(SUM(i.discount_amount), 0) AS TotalDiscounts
             FROM invoices i
-            LEFT JOIN invoice_items ii ON i.invoice_id = ii.invoice_id
-            LEFT JOIN outlets o ON i.outlet_id = o.outlet_id
+            LEFT JOIN (
+                SELECT invoice_id,
+                       SUM(quantity) AS units,
+                       SUM((unit_price - product_cost) * quantity) AS item_profit
+                FROM invoice_items
+                GROUP BY invoice_id
+            ) sub ON i.invoice_id = sub.invoice_id
             WHERE MONTH(i.invoice_date)=@m AND YEAR(i.invoice_date)=@y AND i.is_void=0
-            GROUP BY i.invoice_date, DAY(i.invoice_date), o.outlet_name
-            ORDER BY i.invoice_date",
+            GROUP BY DATE(i.invoice_date), DAY(i.invoice_date)
+            ORDER BY SaleDate",
             new { m = month, y = year });
         return r.ToList();
     }
