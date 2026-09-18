@@ -182,6 +182,6 @@
             LowStockList = (await StockSvc.GetLowStockAsync()).Select(Map).ToList();
             FilterStock();
         }
-        catch (Exception ex) { Msg = ex.Message; IsErr = true; }
+        catch { Msg = "Something went wrong. Please try again."; IsErr = true; }
     }
 }

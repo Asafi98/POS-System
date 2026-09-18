@@ -24,12 +24,24 @@ public class AuthService
     {
         using var conn = _db.CreateConnection();
         var user = await conn.QueryFirstOrDefaultAsync<dynamic>(@"
-            SELECT u.user_id, u.username, u.outlet_id, r.role_name,
+            SELECT u.user_id, u.username, u.password, u.outlet_id, r.role_name,
                    IFNULL(r.allowed_pages, '') AS allowed_pages
             FROM `user` u
             LEFT JOIN user_roles r ON u.role_id = r.role_id
-            WHERE u.username = @u AND u.password = @p AND u.is_active = 1",
-            new { u = username, p = password });
+            WHERE u.username = @u AND u.is_active = 1",
+            new { u = username });
+
+        if (user != null)
+        {
+            string storedPassword = (string)(user.password ?? "");
+            bool passwordValid;
+            if (storedPassword.StartsWith("$2"))
+                passwordValid = BCrypt.Net.BCrypt.Verify(password, storedPassword);
+            else
+                passwordValid = storedPassword == password;
+
+            if (!passwordValid) return false;
+        }
 
         if (user != null)
         {

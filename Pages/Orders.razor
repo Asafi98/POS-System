@@ -387,6 +387,6 @@
             if (SelOrder?.OrderId == id) { SelOrder.OrderStatus = status; History = await OrderSvc.GetStatusHistoryAsync(id); }
             Msg = $"Order #{id} → {status}."; IsErr = false; ApplyFilter();
         }
-        catch (Exception ex) { Msg = ex.Message; IsErr = true; }
+        catch { Msg = "Something went wrong. Please try again."; IsErr = true; }
     }
 }

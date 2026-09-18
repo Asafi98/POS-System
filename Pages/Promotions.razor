@@ -91,7 +91,7 @@
     async Task Delete(int id)
     {
         try { await PromoSvc.DeleteAsync(id); Msg="Deleted."; IsErr=false; Promos=await PromoSvc.GetAllAsync(); }
-        catch (Exception ex) { Msg=ex.Message; IsErr=true; }
+        catch { Msg="Something went wrong. Please try again."; IsErr=true; }
     }
 
     async Task Save()
@@ -106,6 +106,6 @@
             Msg=IsEditing?"Updated.":"Added."; IsErr=false; F=new(){IsActive=true}; IsEditing=false; ValidFrom=null; ValidTo=null;
             Promos=await PromoSvc.GetAllAsync();
         }
-        catch (Exception ex) { Msg=ex.Message; IsErr=true; }
+        catch { Msg="Something went wrong. Please try again."; IsErr=true; }
     }
 }

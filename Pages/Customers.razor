@@ -171,13 +171,13 @@
             Msg = IsEditing ? "Customer updated." : "Customer added."; IsErr = false;
             F = new(); IsEditing = false; AllCustomers = await CustomerSvc.GetAllAsync(); Filter();
         }
-        catch (Exception ex) { Msg = ex.Message; IsErr = true; }
+        catch { Msg = "Something went wrong. Please try again."; IsErr = true; }
     }
 
     async Task DeleteCustomer(int id)
     {
         try { await CustomerSvc.DeleteAsync(id); Msg = "Deleted."; IsErr = false; AllCustomers = await CustomerSvc.GetAllAsync(); Filter(); }
-        catch (Exception ex) { Msg = ex.Message; IsErr = true; }
+        catch { Msg = "Something went wrong. Please try again."; IsErr = true; }
     }
 
     async Task RecordPayment()
@@ -191,6 +191,6 @@
             PayHistory = await CustomerSvc.GetPaymentHistoryAsync(ViewedCustomer.CustomerId);
             PayAmt = 0;
         }
-        catch (Exception ex) { Msg = ex.Message; IsErr = true; }
+        catch { Msg = "Something went wrong. Please try again."; IsErr = true; }
     }
 }

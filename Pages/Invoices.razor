@@ -291,7 +291,7 @@
     async Task VoidInvoice(int id)
     {
         try { await InvoiceSvc.VoidAsync(id); Msg = $"Invoice #{id} voided."; IsErr = false; SelInvoice = null; await Search(); }
-        catch (Exception ex) { Msg = ex.Message; IsErr = true; }
+        catch { Msg = "Something went wrong. Please try again."; IsErr = true; }
     }
 
     void ShowRefundModal() => ShowRefund = true;
@@ -307,7 +307,7 @@
             Msg = $"Refund of Rs. {amt:N2} processed."; IsErr = false;
             ShowRefund = false; SelInvoice = null;
         }
-        catch (Exception ex) { Msg = ex.Message; IsErr = true; }
+        catch { Msg = "Something went wrong. Please try again."; IsErr = true; }
     }
 
     async Task PrintInvoice()
@@ -347,9 +347,9 @@
             Msg = $"Invoice #{SelInvoice.InvoiceId} opened in print window.";
             IsErr = false;
         }
-        catch (Exception ex)
+        catch
         {
-            Msg = $"Print failed: {ex.Message}. Please ensure pop-ups are enabled for this site in your browser settings.";
+            Msg = "Print failed. Please ensure pop-ups are enabled for this site in your browser settings.";
             IsErr = true;
         }
     }
@@ -396,6 +396,6 @@
             RecCustomerDue = 0;
             await Search();
         }
-        catch (Exception ex) { Msg = ex.Message; IsErr = true; }
+        catch { Msg = "Something went wrong. Please try again."; IsErr = true; }
     }
 }

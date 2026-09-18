@@ -181,14 +181,19 @@ public class InvoiceService
 
     public async Task<int> InsertAsync(Invoice inv, List<CartItem> cartItems, DateTime? deliveryDate)
     {
+        if (cartItems == null || cartItems.Count == 0)
+            throw new ArgumentException("Cannot create an invoice with no items.");
+        if (inv.AmountPayed < 0)
+            throw new ArgumentException("Amount paid cannot be negative.");
         using var conn = _db.CreateConnection();
         await conn.OpenAsync();
         using var tx = await conn.BeginTransactionAsync();
         try
         {
             decimal subtotal  = cartItems.Sum(x => x.Total);
-            decimal discAmt   = inv.DiscountAmount > 0 ? inv.DiscountAmount : subtotal * (inv.DiscountPct / 100);
-            decimal total     = subtotal - discAmt;
+            decimal discPct   = Math.Clamp(inv.DiscountPct, 0, 100);
+            decimal discAmt   = inv.DiscountAmount > 0 ? Math.Min(inv.DiscountAmount, subtotal) : subtotal * (discPct / 100);
+            decimal total     = Math.Max(0, subtotal - discAmt);
             decimal balance   = total - inv.AmountPayed;
 
             await conn.ExecuteAsync(@"
@@ -206,7 +211,7 @@ public class InvoiceService
                     IsDoorstep   = inv.IsDoorstep,
                     PaymentType  = inv.PaymentType,
                     subtotal,
-                    DiscountPct  = inv.DiscountPct,
+                    DiscountPct  = discPct,
                     discAmt,
                     total,
                     AmountPayed  = inv.AmountPayed,
@@ -292,10 +297,38 @@ public class InvoiceService
         }
     }
 
-    public async Task VoidAsync(int id)
+    public async Task VoidAsync(int id, string? voidedBy = null, string? voidReason = null)
     {
         using var conn = _db.CreateConnection();
-        await conn.ExecuteAsync("UPDATE invoices SET is_void=1 WHERE invoice_id=@id", new { id });
+        await conn.OpenAsync();
+        using var tx = await conn.BeginTransactionAsync();
+        try
+        {
+            var outletId = await conn.QueryFirstOrDefaultAsync<int?>(
+                "SELECT outlet_id FROM invoices WHERE invoice_id=@id", new { id }, tx);
+
+            var items = await conn.QueryAsync<(int? ProId, int Quantity)>(
+                "SELECT pro_id AS ProId, quantity AS Quantity FROM invoice_items WHERE invoice_id=@id",
+                new { id }, tx);
+
+            foreach (var item in items)
+            {
+                if (item.ProId.HasValue && outletId.HasValue)
+                {
+                    await conn.ExecuteAsync(@"
+                        UPDATE stocks
+                        SET quantity_sold = GREATEST(0, quantity_sold - @qty), last_updated = NOW()
+                        WHERE pro_id = @pid AND outlet_id = @oid",
+                        new { qty = item.Quantity, pid = item.ProId.Value, oid = outletId.Value }, tx);
+                }
+            }
+
+            await conn.ExecuteAsync(
+                "UPDATE invoices SET is_void=1 WHERE invoice_id=@id", new { id }, tx);
+
+            await tx.CommitAsync();
+        }
+        catch { await tx.RollbackAsync(); throw; }
     }
 
     public async Task<int> InsertRefundAsync(int invoiceId, decimal amount, string reason, List<InvoiceItem> items)

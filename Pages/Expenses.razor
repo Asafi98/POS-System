@@ -147,12 +147,12 @@
             F = new Expense { ExpenseDate = DateTime.Today };
             await Load();
         }
-        catch (Exception ex) { Msg = ex.Message; IsErr = true; }
+        catch { Msg = "Something went wrong. Please try again."; IsErr = true; }
     }
 
     async Task Delete(int id)
     {
         try { await ExpenseSvc.DeleteAsync(id); Msg = "Deleted."; IsErr = false; await Load(); }
-        catch (Exception ex) { Msg = ex.Message; IsErr = true; }
+        catch { Msg = "Something went wrong. Please try again."; IsErr = true; }
     }
 }

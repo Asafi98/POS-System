@@ -17,7 +17,7 @@ public class ProductService
                    pro_cost AS ProCost, pro_cat AS ProCat, cat_id AS CatId,
                    pro_barcode AS ProBarcode, pro_description AS ProDescription,
                    IFNULL(profit_margin, 0) AS ProfitMargin, is_active AS IsActive
-            FROM products WHERE is_active=1 ORDER BY pro_name");
+            FROM products WHERE is_active=1 ORDER BY pro_name LIMIT 500");
         return r.ToList();
     }
 
@@ -30,13 +30,18 @@ public class ProductService
                    pro_barcode AS ProBarcode, IFNULL(profit_margin, 0) AS ProfitMargin,
                    is_active AS IsActive
             FROM products
-            WHERE is_active=1 AND (pro_name LIKE @t OR pro_barcode LIKE @b OR pro_cat LIKE @t)",
+            WHERE is_active=1 AND (pro_name LIKE @t OR pro_barcode LIKE @b OR pro_cat LIKE @t)
+            LIMIT 50",
             new { t = $"%{text}%", b = text });
         return r.ToList();
     }
 
     public async Task AddAsync(Product p)
     {
+        if (string.IsNullOrWhiteSpace(p.ProName))
+            throw new ArgumentException("Product name is required.");
+        if (p.ProPrice < 0) throw new ArgumentException("Selling price cannot be negative.");
+        if (p.ProCost < 0)  throw new ArgumentException("Cost price cannot be negative.");
         using var conn = _db.CreateConnection();
         await conn.ExecuteAsync(@"
             INSERT INTO products(pro_name, pro_price, pro_cost, pro_cat, cat_id, pro_barcode, pro_description)
@@ -130,17 +135,11 @@ public class StockService
     public async Task AddStockAsync(int proId, int outletId, int qty, int reorderLevel)
     {
         using var conn = _db.CreateConnection();
-        var exists = await conn.QuerySingleAsync<int>(
-            "SELECT COUNT(*) FROM stocks WHERE pro_id=@p AND outlet_id=@o",
-            new { p = proId, o = outletId });
-        
-        if (exists > 0)
-            await conn.ExecuteAsync(
-                "UPDATE stocks SET quantity_in=quantity_in+@q, reorder_level=@r, last_updated=NOW() WHERE pro_id=@p AND outlet_id=@o",
-                new { q = qty, r = reorderLevel, p = proId, o = outletId });
-        else
-            await conn.ExecuteAsync(
-                "INSERT INTO stocks(pro_id, outlet_id, quantity_in, quantity_sold, reorder_level) VALUES(@p,@o,@q,0,@r)",
-                new { p = proId, o = outletId, q = qty, r = reorderLevel });
+        await conn.ExecuteAsync(@"
+            INSERT INTO stocks(pro_id, outlet_id, quantity_in, quantity_sold, reorder_level)
+            VALUES(@p, @o, @q, 0, @r)
+            ON DUPLICATE KEY UPDATE
+            quantity_in = quantity_in + @q, reorder_level = @r, last_updated = NOW()",
+            new { p = proId, o = outletId, q = qty, r = reorderLevel });
     }
 }

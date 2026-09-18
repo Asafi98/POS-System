@@ -158,19 +158,19 @@
     {
         if (string.IsNullOrWhiteSpace(F.VendorName)) { Msg="Supplier name required."; IsErr=true; return; }
         try { if(IsEditing)await SupplierSvc.UpdateAsync(F);else await SupplierSvc.AddAsync(F); Msg=IsEditing?"Updated.":"Added."; IsErr=false; F=new(); IsEditing=false; AllVendors=await SupplierSvc.GetAllAsync(); Filter(); }
-        catch(Exception ex){Msg=ex.Message;IsErr=true;}
+        catch{Msg="Something went wrong. Please try again.";IsErr=true;}
     }
 
     async Task DeleteVendor(int id)
     {
         try{await SupplierSvc.DeleteAsync(id);Msg="Deleted.";IsErr=false;AllVendors=await SupplierSvc.GetAllAsync();Filter();}
-        catch(Exception ex){Msg=ex.Message;IsErr=true;}
+        catch{Msg="Something went wrong. Please try again.";IsErr=true;}
     }
 
     async Task RecordPayment()
     {
         if(PayAmt<=0){Msg="Enter valid amount.";IsErr=true;return;}
         try{await SupplierSvc.RecordPaymentAsync(new VendorPayment{VendorId=PayVendor!.VendorId,AmountPaid=PayAmt,PaymentDate=PayDate,PaymentMethod=PayMethod,PaymentNotes=PayNotes});Msg=$"Payment of Rs.{PayAmt:N2} recorded.";IsErr=false;PayVendor=null;AllVendors=await SupplierSvc.GetAllAsync();Filter();}
-        catch(Exception ex){Msg=ex.Message;IsErr=true;}
+        catch{Msg="Something went wrong. Please try again.";IsErr=true;}
     }
 }

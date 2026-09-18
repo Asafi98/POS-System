@@ -203,7 +203,7 @@ public class SupplierService
                    total_amount_paid AS TotalAmountPaid,
                    IFNULL(balance, 0) AS Balance,
                    last_payment_date AS LastPaymentDate, is_active AS IsActive
-            FROM vendors WHERE is_active=1 ORDER BY vendor_name");
+            FROM vendors WHERE is_active=1 ORDER BY vendor_name LIMIT 500");
         return r.ToList();
     }
 
@@ -292,18 +292,35 @@ public class SupplierService
 
     public async Task RecordPaymentAsync(VendorPayment p)
     {
+        if (p.AmountPaid <= 0)
+            throw new ArgumentException("Payment amount must be greater than zero.");
         using var conn = _db.CreateConnection();
-        await conn.ExecuteAsync(@"
-            INSERT INTO vendor_payments(vendor_id, amount_paid, payment_date, payment_method, payment_notes)
-            VALUES(@VendorId, @AmountPaid, @PaymentDate,
-                   NULLIF(@PaymentMethod, ''),
-                   NULLIF(@PaymentNotes, ''))",
-            new
-            {
-                p.VendorId, p.AmountPaid, p.PaymentDate,
-                PaymentMethod = p.PaymentMethod ?? string.Empty,
-                PaymentNotes  = p.PaymentNotes  ?? string.Empty
-            });
+        await conn.OpenAsync();
+        using var tx = await conn.BeginTransactionAsync();
+        try
+        {
+            await conn.ExecuteAsync(@"
+                INSERT INTO vendor_payments(vendor_id, amount_paid, payment_date, payment_method, payment_notes)
+                VALUES(@VendorId, @AmountPaid, @PaymentDate,
+                       NULLIF(@PaymentMethod, ''),
+                       NULLIF(@PaymentNotes, ''))",
+                new
+                {
+                    p.VendorId, p.AmountPaid, p.PaymentDate,
+                    PaymentMethod = p.PaymentMethod ?? string.Empty,
+                    PaymentNotes  = p.PaymentNotes  ?? string.Empty
+                }, tx);
+
+            await conn.ExecuteAsync(@"
+                UPDATE vendors
+                SET total_amount_paid = total_amount_paid + @paid,
+                    last_payment_date = @date
+                WHERE vendor_id = @vid",
+                new { paid = p.AmountPaid, date = p.PaymentDate, vid = p.VendorId }, tx);
+
+            await tx.CommitAsync();
+        }
+        catch { await tx.RollbackAsync(); throw; }
     }
 
     public async Task<List<VendorPurchase>> GetPurchasesAsync(int? vendorId = null)
@@ -448,13 +465,18 @@ public class UserService
 
     public async Task AddAsync(AppUser u)
     {
+        if (string.IsNullOrWhiteSpace(u.Username))
+            throw new ArgumentException("Username is required.");
+        if (string.IsNullOrWhiteSpace(u.Password))
+            throw new ArgumentException("Password is required.");
         using var conn = _db.CreateConnection();
+        var hashedPassword = BCrypt.Net.BCrypt.HashPassword(u.Password);
         await conn.ExecuteAsync(@"
             INSERT INTO `user`(username, password, full_name, role_id, outlet_id)
             VALUES(@Username, @Password, NULLIF(@FullName,''), @RoleId, @OutletId)",
             new
             {
-                u.Username, u.Password,
+                u.Username, Password = hashedPassword,
                 FullName = u.FullName ?? string.Empty,
                 RoleId   = u.RoleId  == 0 ? (int?)null : u.RoleId,
                 OutletId = u.OutletId == 0 ? (int?)null : u.OutletId
@@ -480,8 +502,9 @@ public class UserService
     public async Task UpdatePasswordAsync(int userId, string newPassword)
     {
         using var conn = _db.CreateConnection();
+        var hashed = BCrypt.Net.BCrypt.HashPassword(newPassword);
         await conn.ExecuteAsync("UPDATE `user` SET password=@p WHERE user_id=@id",
-            new { p = newPassword, id = userId });
+            new { p = hashed, id = userId });
     }
 
     public async Task DeleteAsync(int id)
@@ -533,19 +556,14 @@ public class MeasurementService
     public async Task SaveShirtAsync(ShirtMeasurement m)
     {
         using var conn = _db.CreateConnection();
-        var count = await conn.QuerySingleAsync<int>("SELECT COUNT(*) FROM shirt WHERE customerid=@id", new { id = m.CustomerId });
-        if (count > 0)
-            await conn.ExecuteAsync(@"UPDATE shirt SET
-                length=NULLIF(@Length,''), chest=NULLIF(@Chest,''), waist=NULLIF(@Waist,''),
-                hips=NULLIF(@Hips,''), shoulder=NULLIF(@Shoulder,''), sleeve=NULLIF(@Sleeve,''),
-                collar=NULLIF(@Collar,''), cuff=NULLIF(@Cuff,''),
-                comments=NULLIF(@Comments,'')
-                WHERE customerid=@CustomerId", NullSafe(m));
-        else
-            await conn.ExecuteAsync(@"INSERT INTO shirt(customerid,length,chest,waist,hips,shoulder,sleeve,collar,cuff,comments)
-                VALUES(@CustomerId,NULLIF(@Length,''),NULLIF(@Chest,''),NULLIF(@Waist,''),
-                NULLIF(@Hips,''),NULLIF(@Shoulder,''),NULLIF(@Sleeve,''),
-                NULLIF(@Collar,''),NULLIF(@Cuff,''),NULLIF(@Comments,''))", NullSafe(m));
+        await conn.ExecuteAsync(@"INSERT INTO shirt(customerid,length,chest,waist,hips,shoulder,sleeve,collar,cuff,comments)
+            VALUES(@CustomerId,NULLIF(@Length,''),NULLIF(@Chest,''),NULLIF(@Waist,''),
+            NULLIF(@Hips,''),NULLIF(@Shoulder,''),NULLIF(@Sleeve,''),
+            NULLIF(@Collar,''),NULLIF(@Cuff,''),NULLIF(@Comments,''))
+            ON DUPLICATE KEY UPDATE
+            length=VALUES(length),chest=VALUES(chest),waist=VALUES(waist),
+            hips=VALUES(hips),shoulder=VALUES(shoulder),sleeve=VALUES(sleeve),
+            collar=VALUES(collar),cuff=VALUES(cuff),comments=VALUES(comments)", Safe(m));
     }
 
     public async Task<PantMeasurement?> GetPantAsync(int customerId)
@@ -562,20 +580,15 @@ public class MeasurementService
     public async Task SavePantAsync(PantMeasurement m)
     {
         using var conn = _db.CreateConnection();
-        var count = await conn.QuerySingleAsync<int>("SELECT COUNT(*) FROM pant WHERE customerid=@id", new { id = m.CustomerId });
-        if (count > 0)
-            await conn.ExecuteAsync(@"UPDATE pant SET
-                waist=NULLIF(@Waist,''), hips=NULLIF(@Hips,''), f_length=NULLIF(@FLength,''),
-                inner_length=NULLIF(@InnerLength,''), k_balance=NULLIF(@KBalance,''),
-                bottom=NULLIF(@Bottom,''), thigh=NULLIF(@Thigh,''), fly=NULLIF(@Fly,''),
-                b_fly=NULLIF(@BFly,''), seat=NULLIF(@Seat,''),
-                comments=NULLIF(@Comments,'')
-                WHERE customerid=@CustomerId", NullSafe(m));
-        else
-            await conn.ExecuteAsync(@"INSERT INTO pant(customerid,waist,hips,f_length,inner_length,k_balance,bottom,thigh,fly,b_fly,seat,comments)
-                VALUES(@CustomerId,NULLIF(@Waist,''),NULLIF(@Hips,''),NULLIF(@FLength,''),
-                NULLIF(@InnerLength,''),NULLIF(@KBalance,''),NULLIF(@Bottom,''),
-                NULLIF(@Thigh,''),NULLIF(@Fly,''),NULLIF(@BFly,''),NULLIF(@Seat,''),NULLIF(@Comments,''))", NullSafe(m));
+        await conn.ExecuteAsync(@"INSERT INTO pant(customerid,waist,hips,f_length,inner_length,k_balance,bottom,thigh,fly,b_fly,seat,comments)
+            VALUES(@CustomerId,NULLIF(@Waist,''),NULLIF(@Hips,''),NULLIF(@FLength,''),
+            NULLIF(@InnerLength,''),NULLIF(@KBalance,''),NULLIF(@Bottom,''),
+            NULLIF(@Thigh,''),NULLIF(@Fly,''),NULLIF(@BFly,''),NULLIF(@Seat,''),NULLIF(@Comments,''))
+            ON DUPLICATE KEY UPDATE
+            waist=VALUES(waist),hips=VALUES(hips),f_length=VALUES(f_length),
+            inner_length=VALUES(inner_length),k_balance=VALUES(k_balance),
+            bottom=VALUES(bottom),thigh=VALUES(thigh),fly=VALUES(fly),
+            b_fly=VALUES(b_fly),seat=VALUES(seat),comments=VALUES(comments)", Safe(m));
     }
 
     public async Task<WaistcoatMeasurement?> GetWaistcoatAsync(int customerId)
@@ -591,19 +604,14 @@ public class MeasurementService
     public async Task SaveWaistcoatAsync(WaistcoatMeasurement m)
     {
         using var conn = _db.CreateConnection();
-        var count = await conn.QuerySingleAsync<int>("SELECT COUNT(*) FROM waistcoat WHERE customerid=@id", new { id = m.CustomerId });
-        if (count > 0)
-            await conn.ExecuteAsync(@"UPDATE waistcoat SET
-                length=NULLIF(@Length,''), chest=NULLIF(@Chest,''), waist=NULLIF(@Waist,''),
-                hips=NULLIF(@Hips,''), shoulder=NULLIF(@Shoulder,''),
-                cross_back=NULLIF(@CrossBack,''), armhole=NULLIF(@Armhole,''),
-                comments=NULLIF(@Comments,'')
-                WHERE customerid=@CustomerId", NullSafe(m));
-        else
-            await conn.ExecuteAsync(@"INSERT INTO waistcoat(customerid,length,chest,waist,hips,shoulder,cross_back,armhole,comments)
-                VALUES(@CustomerId,NULLIF(@Length,''),NULLIF(@Chest,''),NULLIF(@Waist,''),
-                NULLIF(@Hips,''),NULLIF(@Shoulder,''),NULLIF(@CrossBack,''),
-                NULLIF(@Armhole,''),NULLIF(@Comments,''))", NullSafe(m));
+        await conn.ExecuteAsync(@"INSERT INTO waistcoat(customerid,length,chest,waist,hips,shoulder,cross_back,armhole,comments)
+            VALUES(@CustomerId,NULLIF(@Length,''),NULLIF(@Chest,''),NULLIF(@Waist,''),
+            NULLIF(@Hips,''),NULLIF(@Shoulder,''),NULLIF(@CrossBack,''),
+            NULLIF(@Armhole,''),NULLIF(@Comments,''))
+            ON DUPLICATE KEY UPDATE
+            length=VALUES(length),chest=VALUES(chest),waist=VALUES(waist),
+            hips=VALUES(hips),shoulder=VALUES(shoulder),
+            cross_back=VALUES(cross_back),armhole=VALUES(armhole),comments=VALUES(comments)", Safe(m));
     }
 
     public async Task<ShalwarKameezMeasurement?> GetShalwarKameezAsync(int customerId)
@@ -621,21 +629,16 @@ public class MeasurementService
     public async Task SaveShalwarKameezAsync(ShalwarKameezMeasurement m)
     {
         using var conn = _db.CreateConnection();
-        var count = await conn.QuerySingleAsync<int>("SELECT COUNT(*) FROM shalwar_kameez WHERE customerid=@id", new { id = m.CustomerId });
-        if (count > 0)
-            await conn.ExecuteAsync(@"UPDATE shalwar_kameez SET
-                k_length=NULLIF(@KLength,''), k_chest=NULLIF(@KChest,''), k_waist=NULLIF(@KWaist,''),
-                k_hips=NULLIF(@KHips,''), k_shoulder=NULLIF(@KShoulder,''), k_sleeve=NULLIF(@KSleeve,''),
-                k_collar=NULLIF(@KCollar,''), k_daman=NULLIF(@KDaman,''),
-                s_length=NULLIF(@SLength,''), s_waist=NULLIF(@SWaist,''), s_hips=NULLIF(@SHips,''),
-                s_bottom=NULLIF(@SBottom,''), s_thigh=NULLIF(@SThigh,''),
-                comments=NULLIF(@Comments,'')
-                WHERE customerid=@CustomerId", NullSafe(m));
-        else
-            await conn.ExecuteAsync(@"INSERT INTO shalwar_kameez(customerid,k_length,k_chest,k_waist,k_hips,k_shoulder,k_sleeve,k_collar,k_daman,s_length,s_waist,s_hips,s_bottom,s_thigh,comments)
-                VALUES(@CustomerId,NULLIF(@KLength,''),NULLIF(@KChest,''),NULLIF(@KWaist,''),NULLIF(@KHips,''),
-                NULLIF(@KShoulder,''),NULLIF(@KSleeve,''),NULLIF(@KCollar,''),NULLIF(@KDaman,''),
-                NULLIF(@SLength,''),NULLIF(@SWaist,''),NULLIF(@SHips,''),NULLIF(@SBottom,''),NULLIF(@SThigh,''),NULLIF(@Comments,''))", NullSafe(m));
+        await conn.ExecuteAsync(@"INSERT INTO shalwar_kameez(customerid,k_length,k_chest,k_waist,k_hips,k_shoulder,k_sleeve,k_collar,k_daman,s_length,s_waist,s_hips,s_bottom,s_thigh,comments)
+            VALUES(@CustomerId,NULLIF(@KLength,''),NULLIF(@KChest,''),NULLIF(@KWaist,''),NULLIF(@KHips,''),
+            NULLIF(@KShoulder,''),NULLIF(@KSleeve,''),NULLIF(@KCollar,''),NULLIF(@KDaman,''),
+            NULLIF(@SLength,''),NULLIF(@SWaist,''),NULLIF(@SHips,''),NULLIF(@SBottom,''),NULLIF(@SThigh,''),NULLIF(@Comments,''))
+            ON DUPLICATE KEY UPDATE
+            k_length=VALUES(k_length),k_chest=VALUES(k_chest),k_waist=VALUES(k_waist),
+            k_hips=VALUES(k_hips),k_shoulder=VALUES(k_shoulder),k_sleeve=VALUES(k_sleeve),
+            k_collar=VALUES(k_collar),k_daman=VALUES(k_daman),
+            s_length=VALUES(s_length),s_waist=VALUES(s_waist),s_hips=VALUES(s_hips),
+            s_bottom=VALUES(s_bottom),s_thigh=VALUES(s_thigh),comments=VALUES(comments)", Safe(m));
     }
 
     public async Task<CoatMeasurement?> GetCoatAsync(int customerId, string type)
@@ -654,20 +657,16 @@ public class MeasurementService
     public async Task SaveCoatAsync(CoatMeasurement m)
     {
         using var conn = _db.CreateConnection();
-        var count = await conn.QuerySingleAsync<int>("SELECT COUNT(*) FROM coat WHERE customerid=@id AND coat_type=@t", new { id = m.CustomerId, t = m.CoatType });
-        if (count > 0)
-            await conn.ExecuteAsync(@"UPDATE coat SET
-                length=NULLIF(@Length,''), chest=NULLIF(@Chest,''), waist=NULLIF(@Waist,''),
-                hips=NULLIF(@Hips,''), shoulder=NULLIF(@Shoulder,''), sleeve=NULLIF(@Sleeve,''),
-                back_length=NULLIF(@BackLength,''), cross_back=NULLIF(@CrossBack,''),
-                armhole=NULLIF(@Armhole,''), collar=NULLIF(@Collar,''), lapel=NULLIF(@Lapel,''),
-                comments=NULLIF(@Comments,'')
-                WHERE customerid=@CustomerId AND coat_type=@CoatType", NullSafe(m));
-        else
-            await conn.ExecuteAsync(@"INSERT INTO coat(customerid,coat_type,length,chest,waist,hips,shoulder,sleeve,back_length,cross_back,armhole,collar,lapel,comments)
-                VALUES(@CustomerId,@CoatType,NULLIF(@Length,''),NULLIF(@Chest,''),NULLIF(@Waist,''),
-                NULLIF(@Hips,''),NULLIF(@Shoulder,''),NULLIF(@Sleeve,''),NULLIF(@BackLength,''),
-                NULLIF(@CrossBack,''),NULLIF(@Armhole,''),NULLIF(@Collar,''),NULLIF(@Lapel,''),NULLIF(@Comments,''))", NullSafe(m));
+        await conn.ExecuteAsync(@"INSERT INTO coat(customerid,coat_type,length,chest,waist,hips,shoulder,sleeve,back_length,cross_back,armhole,collar,lapel,comments)
+            VALUES(@CustomerId,@CoatType,NULLIF(@Length,''),NULLIF(@Chest,''),NULLIF(@Waist,''),
+            NULLIF(@Hips,''),NULLIF(@Shoulder,''),NULLIF(@Sleeve,''),NULLIF(@BackLength,''),
+            NULLIF(@CrossBack,''),NULLIF(@Armhole,''),NULLIF(@Collar,''),NULLIF(@Lapel,''),NULLIF(@Comments,''))
+            ON DUPLICATE KEY UPDATE
+            length=VALUES(length),chest=VALUES(chest),waist=VALUES(waist),
+            hips=VALUES(hips),shoulder=VALUES(shoulder),sleeve=VALUES(sleeve),
+            back_length=VALUES(back_length),cross_back=VALUES(cross_back),
+            armhole=VALUES(armhole),collar=VALUES(collar),lapel=VALUES(lapel),
+            comments=VALUES(comments)", Safe(m));
     }
 
     public async Task<Suit2PieceMeasurement?> GetSuit2PieceAsync(int customerId)
@@ -686,25 +685,21 @@ public class MeasurementService
     public async Task SaveSuit2PieceAsync(Suit2PieceMeasurement m)
     {
         using var conn = _db.CreateConnection();
-        var count = await conn.QuerySingleAsync<int>("SELECT COUNT(*) FROM suit_2piece WHERE customerid=@id", new { id = m.CustomerId });
-        if (count > 0)
-            await conn.ExecuteAsync(@"UPDATE suit_2piece SET
-                j_length=NULLIF(@JLength,''), j_chest=NULLIF(@JChest,''), j_waist=NULLIF(@JWaist,''),
-                j_hips=NULLIF(@JHips,''), j_shoulder=NULLIF(@JShoulder,''), j_sleeve=NULLIF(@JSleeve,''),
-                j_back_length=NULLIF(@JBackLength,''), j_cross_back=NULLIF(@JCrossBack,''),
-                t_waist=NULLIF(@TWaist,''), t_hips=NULLIF(@THips,''), t_length=NULLIF(@TLength,''),
-                t_inner_length=NULLIF(@TInnerLength,''), t_thigh=NULLIF(@TThigh,''),
-                t_bottom=NULLIF(@TBottom,''), comments=NULLIF(@Comments,'')
-                WHERE customerid=@CustomerId", NullSafe(m));
-        else
-            await conn.ExecuteAsync(@"INSERT INTO suit_2piece(customerid,j_length,j_chest,j_waist,j_hips,j_shoulder,j_sleeve,j_back_length,j_cross_back,t_waist,t_hips,t_length,t_inner_length,t_thigh,t_bottom,comments)
-                VALUES(@CustomerId,NULLIF(@JLength,''),NULLIF(@JChest,''),NULLIF(@JWaist,''),NULLIF(@JHips,''),
-                NULLIF(@JShoulder,''),NULLIF(@JSleeve,''),NULLIF(@JBackLength,''),NULLIF(@JCrossBack,''),
-                NULLIF(@TWaist,''),NULLIF(@THips,''),NULLIF(@TLength,''),NULLIF(@TInnerLength,''),
-                NULLIF(@TThigh,''),NULLIF(@TBottom,''),NULLIF(@Comments,''))", NullSafe(m));
+        await conn.ExecuteAsync(@"INSERT INTO suit_2piece(customerid,j_length,j_chest,j_waist,j_hips,j_shoulder,j_sleeve,j_back_length,j_cross_back,t_waist,t_hips,t_length,t_inner_length,t_thigh,t_bottom,comments)
+            VALUES(@CustomerId,NULLIF(@JLength,''),NULLIF(@JChest,''),NULLIF(@JWaist,''),NULLIF(@JHips,''),
+            NULLIF(@JShoulder,''),NULLIF(@JSleeve,''),NULLIF(@JBackLength,''),NULLIF(@JCrossBack,''),
+            NULLIF(@TWaist,''),NULLIF(@THips,''),NULLIF(@TLength,''),NULLIF(@TInnerLength,''),
+            NULLIF(@TThigh,''),NULLIF(@TBottom,''),NULLIF(@Comments,''))
+            ON DUPLICATE KEY UPDATE
+            j_length=VALUES(j_length),j_chest=VALUES(j_chest),j_waist=VALUES(j_waist),
+            j_hips=VALUES(j_hips),j_shoulder=VALUES(j_shoulder),j_sleeve=VALUES(j_sleeve),
+            j_back_length=VALUES(j_back_length),j_cross_back=VALUES(j_cross_back),
+            t_waist=VALUES(t_waist),t_hips=VALUES(t_hips),t_length=VALUES(t_length),
+            t_inner_length=VALUES(t_inner_length),t_thigh=VALUES(t_thigh),
+            t_bottom=VALUES(t_bottom),comments=VALUES(comments)", Safe(m));
     }
 
-    static object NullSafe<T>(T obj)
+    static object Safe<T>(T obj)
     {
         var dict = new Dictionary<string, object?>();
         foreach (var prop in typeof(T).GetProperties())
@@ -740,21 +735,13 @@ public class MeasurementService
     public async Task SaveScanAsync(int customerId, string garmentType, string? fileName, string contentType, byte[] data)
     {
         using var conn = _db.CreateConnection();
-        var count = await conn.QuerySingleAsync<int>(
-            "SELECT COUNT(*) FROM measurement_scans WHERE customerid=@id AND garment_type=@g",
-            new { id = customerId, g = garmentType });
-
-        if (count > 0)
-            await conn.ExecuteAsync(@"
-                UPDATE measurement_scans
-                SET file_name=@FileName, content_type=@ContentType, file_data=@FileData, uploaded_at=NOW()
-                WHERE customerid=@CustomerId AND garment_type=@GarmentType",
-                new { CustomerId = customerId, GarmentType = garmentType, FileName = fileName ?? (object)DBNull.Value, ContentType = contentType, FileData = data });
-        else
-            await conn.ExecuteAsync(@"
-                INSERT INTO measurement_scans(customerid, garment_type, file_name, content_type, file_data)
-                VALUES(@CustomerId, @GarmentType, @FileName, @ContentType, @FileData)",
-                new { CustomerId = customerId, GarmentType = garmentType, FileName = fileName ?? (object)DBNull.Value, ContentType = contentType, FileData = data });
+        await conn.ExecuteAsync(@"
+            INSERT INTO measurement_scans(customerid, garment_type, file_name, content_type, file_data)
+            VALUES(@CustomerId, @GarmentType, @FileName, @ContentType, @FileData)
+            ON DUPLICATE KEY UPDATE
+            file_name=VALUES(file_name), content_type=VALUES(content_type),
+            file_data=VALUES(file_data), uploaded_at=NOW()",
+            new { CustomerId = customerId, GarmentType = garmentType, FileName = fileName ?? (object)DBNull.Value, ContentType = contentType, FileData = data });
     }
 
     public async Task DeleteScanAsync(int customerId, string garmentType)

@@ -182,7 +182,7 @@
     {
         var pages = RolePages.ContainsKey(roleId) ? string.Join(",", RolePages[roleId]) : "";
         try { await UserSvc.SaveRolePagesAsync(roleId, pages); Msg = $"{roleName} permissions saved."; IsErr = false; }
-        catch (Exception ex) { Msg = ex.Message; IsErr = true; }
+        catch { Msg = "Something went wrong. Please try again."; IsErr = true; }
     }
 
     void EditUser(AppUser u) { F = new AppUser{UserId=u.UserId,Username=u.Username,FullName=u.FullName,RoleId=u.RoleId,OutletId=u.OutletId,IsActive=u.IsActive}; IsEditing=true; }
@@ -195,13 +195,13 @@
         if(F.OutletId==0)F.OutletId=null;
         if(F.RoleId==0)F.RoleId=null;
         try{if(IsEditing)await UserSvc.UpdateAsync(F);else await UserSvc.AddAsync(F);Msg=IsEditing?"Updated.":"User added.";IsErr=false;F=new();IsEditing=false;UserList=await UserSvc.GetAllAsync();}
-        catch(Exception ex){Msg=ex.Message;IsErr=true;}
+        catch{Msg="Something went wrong. Please try again.";IsErr=true;}
     }
 
     async Task DeleteUser(int id)
     {
         try{await UserSvc.DeleteAsync(id);Msg="Deleted.";IsErr=false;UserList=await UserSvc.GetAllAsync();}
-        catch(Exception ex){Msg=ex.Message;IsErr=true;}
+        catch{Msg="Something went wrong. Please try again.";IsErr=true;}
     }
 
     async Task ChangePassword()
@@ -209,6 +209,6 @@
         if(string.IsNullOrWhiteSpace(NewPwd)){Msg="Enter password.";IsErr=true;return;}
         if(NewPwd!=ConfirmPwd){Msg="Passwords do not match.";IsErr=true;return;}
         try{await UserSvc.UpdatePasswordAsync(PwdUser!.UserId,NewPwd);Msg="Password changed.";IsErr=false;PwdUser=null;}
-        catch(Exception ex){Msg=ex.Message;IsErr=true;}
+        catch{Msg="Something went wrong. Please try again.";IsErr=true;}
     }
 }

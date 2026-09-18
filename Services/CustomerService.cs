@@ -17,7 +17,7 @@ public class CustomerService
                    customerphone AS CustomerPhone, customeraddress AS CustomerAddress,
                    customer_email AS CustomerEmail, customer_notes AS CustomerNotes,
                    is_active AS IsActive, created_at AS CreatedAt
-            FROM customer WHERE is_active=1 ORDER BY customername");
+            FROM customer WHERE is_active=1 ORDER BY customername LIMIT 500");
         return r.ToList();
     }
 
@@ -29,13 +29,16 @@ public class CustomerService
                    customerphone AS CustomerPhone, customeraddress AS CustomerAddress,
                    customer_email AS CustomerEmail, is_active AS IsActive
             FROM customer
-            WHERE is_active=1 AND (customername LIKE @t OR customerphone LIKE @t)",
+            WHERE is_active=1 AND (customername LIKE @t OR customerphone LIKE @t)
+            LIMIT 50",
             new { t = $"%{text}%" });
         return r.ToList();
     }
 
     public async Task<int> AddAsync(Customer c)
     {
+        if (string.IsNullOrWhiteSpace(c.CustomerName))
+            throw new ArgumentException("Customer name is required.");
         using var conn = _db.CreateConnection();
         await conn.ExecuteAsync(@"
             INSERT INTO customer(customername, customerphone, customeraddress, customer_email, customer_notes)

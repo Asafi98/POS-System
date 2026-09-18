@@ -185,13 +185,13 @@
     async Task DeleteProduct(int id)
     {
         try { await ProductSvc.DeleteAsync(id); Msg="Product deleted."; IsErr=false; AllProducts=await ProductSvc.GetAllAsync(); Filter(); }
-        catch(Exception ex){Msg=ex.Message;IsErr=true;}
+        catch{Msg="Something went wrong. Please try again.";IsErr=true;}
     }
 
     async Task SaveProduct()
     {
         if(string.IsNullOrWhiteSpace(F.ProName)){Msg="Product name is required.";IsErr=true;return;}
         try { SyncCatId(); if(IsEditing)await ProductSvc.UpdateAsync(F);else await ProductSvc.AddAsync(F); Msg=IsEditing?"Product updated.":"Product added."; IsErr=false; F=new(); IsEditing=false; AllProducts=await ProductSvc.GetAllAsync(); Filter(); }
-        catch(Exception ex){Msg=ex.Message;IsErr=true;}
+        catch{Msg="Something went wrong. Please try again.";IsErr=true;}
     }
 }

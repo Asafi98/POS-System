@@ -187,6 +187,7 @@
     </div>
 </div>
 
+@implements IDisposable
 @code {
     class PosCartItem
     {
@@ -265,11 +266,13 @@
     async Task OnSearch(ChangeEventArgs e)
     {
         SearchTxt = e.Value?.ToString() ?? "";
+        if (SearchTxt.Length < 1) { SearchResults.Clear(); return; }
         await _searchDebounce.DebounceAsync(async () =>
         {
-            SearchResults = SearchTxt.Length >= 1 ? await ProductSvc.SearchAsync(SearchTxt) : new();
+            var results = await ProductSvc.SearchAsync(SearchTxt);
+            SearchResults = results.Take(15).ToList();
             StateHasChanged();
-        });
+        }, 400);
     }
 
     async Task OnBarcodeInput(ChangeEventArgs e)
@@ -317,11 +320,13 @@
     async Task OnCustSearch(ChangeEventArgs e)
     {
         CustSearch = e.Value?.ToString() ?? "";
+        if (CustSearch.Length < 2) { CustResults.Clear(); return; }
         await _custSearchDebounce.DebounceAsync(async () =>
         {
-            CustResults = CustSearch.Length >= 2 ? await CustomerSvc.SearchAsync(CustSearch) : new();
+            var results = await CustomerSvc.SearchAsync(CustSearch);
+            CustResults = results.Take(15).ToList();
             StateHasChanged();
-        });
+        }, 400);
     }
 
     async Task SelectCustomer(Customer c) { SelCustomer=c; CustSearch=c.CustomerName; CustResults.Clear(); CustomerDue=await CustomerSvc.GetOutstandingBalanceAsync(c.CustomerId); }
@@ -344,7 +349,7 @@
             
             ClearAll();
         }
-        catch(Exception ex) { Msg=$"Error: {ex.Message}"; IsErr=true; }
+        catch { Msg="Something went wrong processing the sale. Please try again."; IsErr=true; }
     }
 
     async Task PrintNewInvoice(int invoiceId)
@@ -401,5 +406,12 @@
         Cart.Clear(); SearchTxt=""; BarcodeInput=""; BarcodeMsg=""; CustSearch=""; SelCustomer=null; LastScanned=null;
         IsWalkIn=true; HasTrial=false; IsDoorstep=false; InvoiceNotes=""; DeliveryDate=null;
         SelPayment=PaymentTypes.FirstOrDefault()?.TypeName??"Cash"; AmountPaid=0; DiscountPct=0; DiscountAmt=0; DiscountMode="pct"; CustomerDue=0; SelOutletId=0;
+    }
+
+    public void Dispose()
+    {
+        _searchDebounce.Dispose();
+        _barcodeDebounce.Dispose();
+        _custSearchDebounce.Dispose();
     }
 }
