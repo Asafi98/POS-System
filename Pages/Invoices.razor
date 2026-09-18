@@ -37,13 +37,13 @@
     </div>
     @if (!string.IsNullOrWhiteSpace(CustomerSearchText))
     {
-        <div style="font-size:11px;color:#888;margin-top:6px">🔎 Searching by customer across all dates (up to 1000 results) — clear the box to go back to date-range browsing.</div>
+        <div style="font-size:11px;color:var(--ink-faint);margin-top:6px">Searching by customer across all dates (up to 1000 results) — clear the box to go back to date-range browsing.</div>
     }
 </div>
 
 <div class="card" id="invoicesPrintArea">
-    <div style="font-size:12px;color:#666;margin-bottom:10px">
-        @Filtered.Count invoices — Total: <strong style="color:#ffd12c">Rs. @Filtered.Sum(x=>x.TotalAmount).ToString("N2")</strong>
+    <div style="font-size:12px;color:var(--ink-muted);margin-bottom:10px">
+        @Filtered.Count invoices — Total: <strong style="color:var(--green);font-family:var(--font-display)">Rs. @Filtered.Sum(x=>x.TotalAmount).ToString("N2")</strong>
     </div>
     <div class="table-wrap">
         <table>
@@ -62,12 +62,12 @@
                             { <span class="badge badge-info">🛒 Sale</span> }
                         </td>
                         <td>@i.CustomerName @(i.IsDoorstep?"🏠":"")</td>
-                        <td style="color:#888;font-size:12px">@(i.CustomerPhone ?? "—")</td>
+                        <td style="color:var(--ink-muted);font-size:12px">@(i.CustomerPhone ?? "—")</td>
                         <td>@(i.OutletName ?? "—")</td>
                         <td><span class="badge badge-info">@i.PaymentType</span></td>
                         <td style="font-weight:600">Rs. @i.TotalAmount.ToString("N2")</td>
                         <td>Rs. @i.AmountPayed.ToString("N2")</td>
-                        <td style="color:@(i.Balance<=0?"#25c850":"#ff6060");font-weight:600">Rs. @i.Balance.ToString("N2")</td>
+                        <td style="color:@(i.Balance<=0?"var(--green)":"var(--rust)");font-weight:700">Rs. @i.Balance.ToString("N2")</td>
                         <td><span class="badge badge-purple">@i.ItemCount</span></td>
                         <td style="white-space:nowrap">
                             <button class="btn btn-ghost btn-sm" @onclick="() => ViewInvoice(i)">View</button>
@@ -76,7 +76,7 @@
                         </td>
                     </tr>
                 }
-                @if (!Filtered.Any()) { <tr><td colspan="12" style="text-align:center;color:#555;padding:24px">No invoices found.</td></tr> }
+                @if (!Filtered.Any()) { <tr><td colspan="12" style="text-align:center;color:var(--ink-faint);padding:24px">No invoices found.</td></tr> }
             </tbody>
         </table>
     </div>
@@ -99,7 +99,7 @@
                         <div class="info-row"><span class="lbl">Customer</span><span class="val">@SelInvoice.CustomerName</span></div>
                         <div class="info-row"><span class="lbl">Date</span><span class="val">@SelInvoice.InvoiceDate.ToString("dd MMM yyyy")</span></div>
                         <div class="info-row"><span class="lbl">Outlet</span><span class="val">@(SelInvoice.OutletName ?? "—")</span></div>
-                        @if (SelInvoice.IsDoorstep) { <div class="info-row"><span class="lbl">Type</span><span class="val" style="color:#ffd12c">🏠 Door Step</span></div> }
+                        @if (SelInvoice.IsDoorstep) { <div class="info-row"><span class="lbl">Type</span><span class="val" style="color:var(--gold)">Door Step</span></div> }
                     </div>
                     <div>
                         <div class="info-row"><span class="lbl">Invoice Type</span><span class="val">
@@ -127,7 +127,7 @@
                                     <td>Rs. @item.UnitPrice.ToString("N2")</td>
                                     <td>@item.Quantity</td>
                                     <td>Rs. @item.LineTotal.ToString("N2")</td>
-                                    <td style="color:#25c850">Rs. @item.LineProfit.ToString("N2")</td>
+                                    <td style="color:var(--green);font-weight:600">Rs. @item.LineProfit.ToString("N2")</td>
                                 </tr>
                             }
                         </tbody>
@@ -136,11 +136,11 @@
                 }
                 <div class="section-divider">Summary</div>
                 <div class="totals-row"><span>Subtotal</span><span>Rs. @SelInvoice.Subtotal.ToString("N2")</span></div>
-                @if (SelInvoice.DiscountPct > 0) { <div class="totals-row" style="color:#ff9060"><span>Discount (@SelInvoice.DiscountPct%)</span><span>- Rs. @SelInvoice.DiscountAmount.ToString("N2")</span></div> }
+                @if (SelInvoice.DiscountPct > 0) { <div class="totals-row" style="color:var(--rust)"><span>Discount (@SelInvoice.DiscountPct%)</span><span>- Rs. @SelInvoice.DiscountAmount.ToString("N2")</span></div> }
                 <div class="totals-row grand"><span>Total</span><span>Rs. @SelInvoice.TotalAmount.ToString("N2")</span></div>
                 <div class="totals-row"><span>Paid</span><span>Rs. @SelInvoice.AmountPayed.ToString("N2")</span></div>
-                <div class="totals-row" style="color:@(SelInvoice.Balance<=0?"#25c850":"#ff6060")"><span>Balance</span><span>Rs. @SelInvoice.Balance.ToString("N2")</span></div>
-                @if (!string.IsNullOrEmpty(SelInvoice.InvoiceNotes)) { <div style="margin-top:10px;padding:8px;background:rgba(255,255,255,0.04);border-radius:6px;font-size:12px;color:#888">@SelInvoice.InvoiceNotes</div> }
+                <div class="totals-row" style="color:@(SelInvoice.Balance<=0?"var(--green)":"var(--rust)")"><span>Balance</span><span>Rs. @SelInvoice.Balance.ToString("N2")</span></div>
+                @if (!string.IsNullOrEmpty(SelInvoice.InvoiceNotes)) { <div style="margin-top:10px;padding:10px;background:var(--surface-2);border:1px solid var(--border);border-radius:8px;font-size:12px;color:var(--ink-muted)">@SelInvoice.InvoiceNotes</div> }
             </div>
             <div class="modal-footer">
                 @if (!SelInvoice.IsVoid)
@@ -160,21 +160,21 @@
         <div class="modal-box sm" @onclick:stopPropagation>
             <div class="modal-header"><h2>Refund — Invoice #@SelInvoice.InvoiceId</h2><button class="btn btn-ghost btn-sm" @onclick="() => ShowRefund = false">✕</button></div>
             <div class="modal-body">
-                <p style="font-size:13px;color:#888;margin-bottom:14px">Select items to refund:</p>
+                <p style="font-size:13px;color:var(--ink-muted);margin-bottom:14px">Select items to refund:</p>
                 @foreach (var item in SelItems)
                 {
                     var it = item;
-                    <div style="display:flex;align-items:center;gap:10px;padding:8px 0;border-bottom:1px solid rgba(255,255,255,0.05)">
+                    <div style="display:flex;align-items:center;gap:10px;padding:8px 0;border-bottom:1px solid var(--border)">
                         <input type="checkbox" @bind="RefundChecked[it.ItemId]" />
                         <span style="flex:1;font-size:13px">@it.ProductName x@(it.Quantity)</span>
-                        <span style="color:#ffd12c;font-size:13px">Rs. @it.LineTotal.ToString("N2")</span>
+                        <span style="color:var(--gold);font-size:13px;font-weight:600">Rs. @it.LineTotal.ToString("N2")</span>
                     </div>
                 }
                 <div class="form-group" style="margin-top:14px">
                     <label>Reason</label>
                     <input class="form-control" @bind="RefundReason" placeholder="Reason for refund..." />
                 </div>
-                <div style="color:#ffd12c;font-weight:700;font-size:14px;margin-top:8px">
+                <div style="color:var(--green);font-weight:700;font-size:14px;margin-top:8px;font-family:var(--font-display)">
                     Refund Amount: Rs. @SelItems.Where(x => RefundChecked.ContainsKey(x.ItemId) && RefundChecked[x.ItemId]).Sum(x => x.LineTotal).ToString("N2")
                 </div>
             </div>
@@ -211,9 +211,9 @@
                     </div>
                     @if (RecCustomer != null)
                     {
-                        <div style="margin-top:6px;padding:7px 10px;background:rgba(255,209,44,0.07);border-radius:6px;font-size:12px;color:#ffd12c">
-                            ✓ @RecCustomer.CustomerName
-                            @if (RecCustomerDue > 0) { <span style="color:#ff6060;margin-left:10px">Outstanding: Rs. @RecCustomerDue.ToString("N2")</span> }
+                        <div style="margin-top:6px;padding:7px 10px;background:var(--green-tint);border:1px solid var(--green);border-radius:8px;font-size:12px;color:var(--green)">
+                            @RecCustomer.CustomerName
+                            @if (RecCustomerDue > 0) { <span style="color:var(--rust);margin-left:10px">Outstanding: Rs. @RecCustomerDue.ToString("N2")</span> }
                         </div>
                     }
                 </div>

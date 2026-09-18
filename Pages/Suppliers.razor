@@ -26,12 +26,12 @@
                             <tr>
                                 <td style="font-weight:500">@vv.VendorName</td>
                                 <td>@vv.VendorPhone</td>
-                                <td style="color:#888;font-size:12px">@(vv.VendorLocation ?? "—")</td>
+                                <td style="color:var(--ink-muted);font-size:12px">@(vv.VendorLocation ?? "—")</td>
                                 <td><span class="badge badge-info">@(vv.VendorCategory ?? "—")</span></td>
-                                <td style="color:#ffd12c">Rs. @vv.TotalAmountDue.ToString("N2")</td>
-                                <td style="color:#25c850">Rs. @vv.TotalAmountPaid.ToString("N2")</td>
-                                <td style="font-weight:700;color:@(vv.Balance>0?"#ff6060":"#25c850")">Rs. @vv.Balance.ToString("N2")</td>
-                                <td style="font-size:12px;color:#666">@vv.LastPaymentDate?.ToString("dd MMM yyyy")</td>
+                                <td style="color:var(--gold)">Rs. @vv.TotalAmountDue.ToString("N2")</td>
+                                <td style="color:var(--green)">Rs. @vv.TotalAmountPaid.ToString("N2")</td>
+                                <td style="font-weight:700;color:@(vv.Balance>0?"var(--rust)":"var(--green)")">Rs. @vv.Balance.ToString("N2")</td>
+                                <td style="font-size:12px;color:var(--ink-muted)">@vv.LastPaymentDate?.ToString("dd MMM yyyy")</td>
                                 <td style="white-space:nowrap">
                                     <button class="btn btn-ghost btn-sm" @onclick="() => ViewVendor(vv)">History</button>
                                     <button class="btn btn-success btn-sm" @onclick="() => OpenPayment(vv)">Pay</button>
@@ -40,7 +40,7 @@
                                 </td>
                             </tr>
                         }
-                        @if (!FilteredVendors.Any()) { <tr><td colspan="9" style="text-align:center;color:#555;padding:24px">No suppliers found.</td></tr> }
+                        @if (!FilteredVendors.Any()) { <tr><td colspan="9" style="text-align:center;color:var(--ink-faint);padding:24px">No suppliers found.</td></tr> }
                     </tbody>
                 </table>
             </div>
@@ -90,12 +90,12 @@
                             {
                                 <tr>
                                     <td>@p.PaymentDate.ToString("dd MMM yyyy")</td>
-                                    <td style="color:#25c850;font-weight:600">Rs. @p.AmountPaid.ToString("N2")</td>
+                                    <td style="color:var(--green);font-weight:600">Rs. @p.AmountPaid.ToString("N2")</td>
                                     <td>@p.PaymentMethod</td>
-                                    <td style="color:#666;font-size:12px">@p.PaymentNotes</td>
+                                    <td style="color:var(--ink-muted);font-size:12px">@p.PaymentNotes</td>
                                 </tr>
                             }
-                            @if (!VendorPayHistory.Any()) { <tr><td colspan="4" style="text-align:center;color:#555;padding:16px">No payments recorded.</td></tr> }
+                            @if (!VendorPayHistory.Any()) { <tr><td colspan="4" style="text-align:center;color:var(--ink-faint);padding:16px">No payments recorded.</td></tr> }
                         </tbody>
                     </table>
                 </div>
@@ -114,7 +114,7 @@
                 <button class="btn btn-ghost btn-sm" @onclick="() => PayVendor = null">✕</button>
             </div>
             <div class="modal-body">
-                <div style="margin-bottom:14px;padding:10px;background:rgba(255,80,80,0.08);border-radius:6px;font-size:13px;color:#ff9060">
+                <div style="margin-bottom:14px;padding:10px;background:var(--rust-tint);border-radius:6px;font-size:13px;color:var(--rust)">
                     Outstanding Balance: <strong>Rs. @PayVendor.Balance.ToString("N2")</strong>
                 </div>
                 <div class="form-group"><label>Amount Paid (Rs.)</label><input type="number" class="form-control" @bind="PayAmt" min="0" /></div>

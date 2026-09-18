@@ -91,15 +91,15 @@
                     </div>
                 }
             </div>
-            <div style="margin-top:12px;display:flex;gap:20px;font-size:12px;color:#888;flex-wrap:wrap">
-                <span>Revenue: <strong style="color:#ffd12c">Rs. @MonthlySales.Sum(x=>x.GrossRevenue).ToString("N0")</strong></span>
-                <span>Profit: <strong style="color:#25c850">Rs. @MonthlySales.Sum(x=>x.GrossProfit).ToString("N0")</strong></span>
-                <span>Invoices: <strong style="color:#60aaff">@MonthlySales.Sum(x=>x.TotalInvoices)</strong></span>
+            <div style="margin-top:12px;display:flex;gap:20px;font-size:12px;color:var(--ink-muted);flex-wrap:wrap">
+                <span>Revenue: <strong style="color:var(--gold)">Rs. @MonthlySales.Sum(x=>x.GrossRevenue).ToString("N0")</strong></span>
+                <span>Profit: <strong style="color:var(--green)">Rs. @MonthlySales.Sum(x=>x.GrossProfit).ToString("N0")</strong></span>
+                <span>Invoices: <strong style="color:var(--blue)">@MonthlySales.Sum(x=>x.TotalInvoices)</strong></span>
             </div>
         }
         else
         {
-            <p style="color:#555;font-size:13px;text-align:center;padding:30px 0">No sales data for this period.</p>
+            <p style="color:var(--ink-faint);font-size:13px;text-align:center;padding:30px 0">No sales data for this period.</p>
         }
     </div>
 
@@ -110,21 +110,21 @@
             int rank = 1;
             @foreach (var p in TopProducts)
             {
-                <div style="display:flex;justify-content:space-between;align-items:center;padding:8px 0;border-bottom:1px solid rgba(255,255,255,0.05)">
+                <div style="display:flex;justify-content:space-between;align-items:center;padding:8px 0;border-bottom:1px solid var(--border)">
                     <div style="min-width:0">
-                        <div style="font-size:13px;color:#ddd;font-weight:500;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">#@(rank++) @p.ProductName</div>
-                        <div style="font-size:11px;color:#555">@p.Category</div>
+                        <div style="font-size:13px;color:var(--ink);font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">#@(rank++) @p.ProductName</div>
+                        <div style="font-size:11px;color:var(--ink-faint)">@p.Category</div>
                     </div>
                     <div style="text-align:right;flex-shrink:0;margin-left:10px">
-                        <div style="font-size:12px;color:#ffd12c;font-weight:600">@p.TotalSold units</div>
-                        <div style="font-size:11px;color:#25c850">Rs. @p.TotalProfit.ToString("N0")</div>
+                        <div style="font-size:12px;color:var(--gold);font-weight:700">@p.TotalSold units</div>
+                        <div style="font-size:11px;color:var(--green)">Rs. @p.TotalProfit.ToString("N0")</div>
                     </div>
                 </div>
             }
         }
         else
         {
-            <p style="color:#555;font-size:13px;text-align:center;padding:20px 0">No sales recorded yet.</p>
+            <p style="color:var(--ink-faint);font-size:13px;text-align:center;padding:20px 0">No sales recorded yet.</p>
         }
     </div>
 </div>
@@ -133,7 +133,7 @@
 <div class="card">
     <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:14px">
         <span class="card-title" style="margin:0">Upcoming Orders (Due ≤ 7 days)</span>
-        <a href="/orders" style="font-size:12px;color:#ffd12c;text-decoration:none">View all →</a>
+        <a href="/orders" style="font-size:12px;color:var(--green);text-decoration:none;font-weight:700">View all →</a>
     </div>
     <div class="table-wrap">
         <table>
@@ -150,7 +150,7 @@
                     <tr>
                         <td>#@o.OrderId</td>
                         <td style="font-weight:500">@o.CustomerName</td>
-                        <td style="color:#888">@(o.OutletName ?? "—")</td>
+                        <td style="color:var(--ink-muted)">@(o.OutletName ?? "—")</td>
                         <td>@o.TrialDate?.ToString("dd MMM")</td>
                         <td>@o.DeliveryDate?.ToString("dd MMM yyyy")</td>
                         <td>
@@ -167,7 +167,7 @@
                 }
                 @if (!PendingOrders.Any())
                 {
-                    <tr><td colspan="7" style="text-align:center;color:#555;padding:20px">No urgent orders due soon.</td></tr>
+                    <tr><td colspan="7" style="text-align:center;color:var(--ink-faint);padding:20px">No urgent orders due soon.</td></tr>
                 }
             </tbody>
         </table>

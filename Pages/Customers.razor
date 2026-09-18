@@ -18,7 +18,7 @@
         </div>
         <div class="card" id="customersPrintArea">
             <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px">
-                <span style="font-size:12px;color:#666">@FilteredList.Count customers</span>
+                <span style="font-size:12px;color:var(--ink-muted)">@FilteredList.Count customers</span>
                 <button class="btn-print" @onclick='() => JS.InvokeVoidAsync("printElement","customersPrintArea")'>🖨️ Print</button>
             </div>
             <div class="table-wrap">
@@ -31,9 +31,9 @@
                             <tr>
                                 <td style="font-weight:500">@cust.CustomerName</td>
                                 <td>@cust.CustomerPhone</td>
-                                <td style="color:#666">@(cust.CustomerEmail ?? "—")</td>
-                                <td style="color:#888;font-size:12px">@(cust.CustomerAddress ?? "—")</td>
-                                <td style="font-size:12px;color:#666">@cust.CreatedAt.ToString("MMM yyyy")</td>
+                                <td style="color:var(--ink-muted)">@(cust.CustomerEmail ?? "—")</td>
+                                <td style="color:var(--ink-muted);font-size:12px">@(cust.CustomerAddress ?? "—")</td>
+                                <td style="font-size:12px;color:var(--ink-muted)">@cust.CreatedAt.ToString("MMM yyyy")</td>
                                 <td style="white-space:nowrap">
                                     <button class="btn btn-ghost btn-sm" @onclick="() => ViewCustomer(cust)">View</button>
                                     <button class="btn btn-ghost btn-sm" @onclick="() => EditCustomer(cust)">Edit</button>
@@ -43,7 +43,7 @@
                         }
                         @if (!FilteredList.Any())
                         {
-                            <tr><td colspan="6" style="text-align:center;color:#555;padding:24px">No customers found.</td></tr>
+                            <tr><td colspan="6" style="text-align:center;color:var(--ink-faint);padding:24px">No customers found.</td></tr>
                         }
                     </tbody>
                 </table>
@@ -88,7 +88,7 @@
                     <div>
                         <div class="info-row">
                             <span class="lbl">Outstanding Balance</span>
-                            <span class="val" style="color:#ff6060;font-size:16px;font-weight:700">Rs. @OutstandingDue.ToString("N2")</span>
+                            <span class="val" style="color:var(--rust);font-size:16px;font-weight:700">Rs. @OutstandingDue.ToString("N2")</span>
                         </div>
                         @if (!string.IsNullOrEmpty(ViewedCustomer.CustomerNotes))
                         {
@@ -119,13 +119,13 @@
                             {
                                 <tr>
                                     <td>@p.PaymentDate.ToString("dd MMM yyyy")</td>
-                                    <td style="color:#25c850;font-weight:600">Rs. @p.AmountReceived.ToString("N2")</td>
+                                    <td style="color:var(--green);font-weight:600">Rs. @p.AmountReceived.ToString("N2")</td>
                                     <td>@p.PaymentMethod</td>
                                     <td>@(p.InvoiceId.HasValue ? $"#{p.InvoiceId}" : "—")</td>
-                                    <td style="color:#666;font-size:12px">@p.PaymentNotes</td>
+                                    <td style="color:var(--ink-muted);font-size:12px">@p.PaymentNotes</td>
                                 </tr>
                             }
-                            @if (!PayHistory.Any()) { <tr><td colspan="5" style="text-align:center;color:#555;padding:14px">No payments recorded.</td></tr> }
+                            @if (!PayHistory.Any()) { <tr><td colspan="5" style="text-align:center;color:var(--ink-faint);padding:14px">No payments recorded.</td></tr> }
                         </tbody>
                     </table>
                 </div>

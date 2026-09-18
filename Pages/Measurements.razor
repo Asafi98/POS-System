@@ -24,7 +24,7 @@
     </div>
     @if (SelCustomer != null)
     {
-        <div style="margin-top:8px;color:#ffd12c;font-size:13px">✓ @SelCustomer.CustomerName | @SelCustomer.CustomerPhone</div>
+        <div style="margin-top:8px;color:var(--gold);font-size:13px">✓ @SelCustomer.CustomerName | @SelCustomer.CustomerPhone</div>
     }
 </div>
 
@@ -225,53 +225,53 @@
             <div class="modal-body">
                 <div id="measurementPrintOut">
                     <!-- Customer Info -->
-                    <div style="border-bottom:2px solid rgba(255,255,255,0.2);margin-bottom:16px;padding-bottom:12px">
+                    <div style="border-bottom:2px solid var(--border);margin-bottom:16px;padding-bottom:12px">
                         <h2 style="font-size:18px;font-weight:800;margin:0 0 4px">@SelCustomer.CustomerName</h2>
-                        <div style="font-size:13px;color:#888">📞 @SelCustomer.CustomerPhone</div>
-                        <div style="font-size:13px;color:#888">Garment: <strong style="color:#ffd12c">@PrintData.GarmentType</strong></div>
-                        @if (!string.IsNullOrEmpty(LastOrderInfo)) { <div style="font-size:12px;color:#666;margin-top:4px">Last Order: @LastOrderInfo</div> }
-                        <div style="font-size:11px;color:#555;margin-top:2px">Printed: @DateTime.Now.ToString("dd MMM yyyy HH:mm")</div>
+                        <div style="font-size:13px;color:var(--ink-muted)">📞 @SelCustomer.CustomerPhone</div>
+                        <div style="font-size:13px;color:var(--ink-muted)">Garment: <strong style="color:var(--gold)">@PrintData.GarmentType</strong></div>
+                        @if (!string.IsNullOrEmpty(LastOrderInfo)) { <div style="font-size:12px;color:var(--ink-muted);margin-top:4px">Last Order: @LastOrderInfo</div> }
+                        <div style="font-size:11px;color:var(--ink-faint);margin-top:2px">Printed: @DateTime.Now.ToString("dd MMM yyyy HH:mm")</div>
                     </div>
                     @if (PrintData.ScanDataUri != null)
                     {
                         <div style="margin-bottom:16px">
                             @if (PrintData.ScanIsPdf)
                             {
-                                <embed src="@PrintData.ScanDataUri" type="application/pdf" style="width:100%;height:420px;border-radius:6px;border:1px solid rgba(255,255,255,0.15)" />
+                                <embed src="@PrintData.ScanDataUri" type="application/pdf" style="width:100%;height:420px;border-radius:6px;border:1px solid var(--border)" />
                             }
                             else
                             {
-                                <img src="@PrintData.ScanDataUri" style="max-width:100%;border-radius:6px;border:1px solid rgba(255,255,255,0.15)" />
+                                <img src="@PrintData.ScanDataUri" style="max-width:100%;border-radius:6px;border:1px solid var(--border)" />
                             }
                         </div>
                     }
                     <!-- Measurements Table -->
                     <table style="width:100%;border-collapse:collapse">
                         <thead>
-                            <tr style="background:rgba(255,209,44,0.1)">
-                                <th style="padding:8px 12px;text-align:left;font-size:12px;text-transform:uppercase;letter-spacing:0.5px;color:#aaa;border-bottom:1px solid rgba(255,255,255,0.1)">Measurement</th>
-                                <th style="padding:8px 12px;text-align:center;font-size:12px;text-transform:uppercase;letter-spacing:0.5px;color:#aaa;border-bottom:1px solid rgba(255,255,255,0.1)">Size (inches)</th>
+                            <tr style="background:var(--gold-tint)">
+                                <th style="padding:8px 12px;text-align:left;font-size:12px;text-transform:uppercase;letter-spacing:0.5px;color:var(--ink-muted);border-bottom:1px solid var(--border)">Measurement</th>
+                                <th style="padding:8px 12px;text-align:center;font-size:12px;text-transform:uppercase;letter-spacing:0.5px;color:var(--ink-muted);border-bottom:1px solid var(--border)">Size (inches)</th>
                             </tr>
                         </thead>
                         <tbody>
                             @foreach (var row in PrintData.Rows.Where(r => !string.IsNullOrWhiteSpace(r.Value)))
                             {
-                                <tr style="border-bottom:1px solid rgba(255,255,255,0.05)">
-                                    <td style="padding:8px 12px;color:#ccc;font-size:13px">@row.Label</td>
-                                    <td style="padding:8px 12px;text-align:center;font-weight:700;font-size:15px;color:#ffd12c">@row.Value</td>
+                                <tr style="border-bottom:1px solid var(--border)">
+                                    <td style="padding:8px 12px;color:var(--ink);font-size:13px">@row.Label</td>
+                                    <td style="padding:8px 12px;text-align:center;font-weight:700;font-size:15px;color:var(--gold)">@row.Value</td>
                                 </tr>
                             }
                         </tbody>
                     </table>
                     @if (!string.IsNullOrEmpty(PrintData.Comments))
                     {
-                        <div style="margin-top:12px;padding:10px;background:rgba(255,255,255,0.04);border-radius:6px;font-size:12px;color:#888">
-                            <strong style="color:#aaa">Notes: </strong>@PrintData.Comments
+                        <div style="margin-top:12px;padding:10px;background:var(--surface-2);border-radius:6px;font-size:12px;color:var(--ink-muted)">
+                            <strong style="color:var(--ink-muted)">Notes: </strong>@PrintData.Comments
                         </div>
                     }
                     @if (!PrintData.Rows.Any(r => !string.IsNullOrWhiteSpace(r.Value)))
                     {
-                        <div style="text-align:center;padding:20px;color:#555">No measurements saved yet for this garment.</div>
+                        <div style="text-align:center;padding:20px;color:var(--ink-faint)">No measurements saved yet for this garment.</div>
                     }
                 </div>
             </div>

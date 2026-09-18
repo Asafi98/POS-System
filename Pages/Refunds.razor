@@ -6,8 +6,8 @@
 
 <div class="card" style="padding:12px;margin-bottom:14px">
     <div style="display:flex;gap:10px;align-items:flex-end">
-        <div class="form-group" style="margin:0"><label style="font-size:11px;color:#777;display:block;margin-bottom:4px">From</label><input type="date" class="form-control" style="width:160px" @bind="StartDate" /></div>
-        <div class="form-group" style="margin:0"><label style="font-size:11px;color:#777;display:block;margin-bottom:4px">To</label><input type="date" class="form-control" style="width:160px" @bind="EndDate" /></div>
+        <div class="form-group" style="margin:0"><label style="font-size:11px;color:var(--ink-muted);display:block;margin-bottom:4px">From</label><input type="date" class="form-control" style="width:160px" @bind="StartDate" /></div>
+        <div class="form-group" style="margin:0"><label style="font-size:11px;color:var(--ink-muted);display:block;margin-bottom:4px">To</label><input type="date" class="form-control" style="width:160px" @bind="EndDate" /></div>
         <button class="btn btn-primary" @onclick="Load">Search</button>
         <button class="btn-print" @onclick='() => JS.InvokeVoidAsync("printElement","refundsPrintArea")'>🖨️ Print</button>
     </div>
@@ -15,8 +15,8 @@
 
 <div class="card" id="refundsPrintArea">
     <div style="display:flex;justify-content:space-between;margin-bottom:10px;font-size:13px">
-        <span style="color:#888">@RefundList.Count refunds</span>
-        <span>Total Refunded: <strong style="color:#ff6060">Rs. @RefundList.Sum(x=>x.RefundAmount).ToString("N2")</strong></span>
+        <span style="color:var(--ink-muted)">@RefundList.Count refunds</span>
+        <span>Total Refunded: <strong style="color:var(--rust)">Rs. @RefundList.Sum(x=>x.RefundAmount).ToString("N2")</strong></span>
     </div>
     <div class="table-wrap">
         <table>
@@ -26,14 +26,14 @@
                 {
                     <tr>
                         <td>#@r.RefundId</td>
-                        <td style="color:#60aaff">#@r.InvoiceId</td>
+                        <td style="color:var(--blue)">#@r.InvoiceId</td>
                         <td>@r.RefundDate.ToString("dd MMM yyyy")</td>
-                        <td style="color:#ff6060;font-weight:600">Rs. @r.RefundAmount.ToString("N2")</td>
-                        <td style="color:#888">@(r.RefundReason ?? "—")</td>
-                        <td style="color:#666;font-size:12px">@(r.ProcessedBy ?? "—")</td>
+                        <td style="color:var(--rust);font-weight:600">Rs. @r.RefundAmount.ToString("N2")</td>
+                        <td style="color:var(--ink-muted)">@(r.RefundReason ?? "—")</td>
+                        <td style="color:var(--ink-muted);font-size:12px">@(r.ProcessedBy ?? "—")</td>
                     </tr>
                 }
-                @if (!RefundList.Any()) { <tr><td colspan="6" style="text-align:center;color:#555;padding:24px">No refunds in this period.</td></tr> }
+                @if (!RefundList.Any()) { <tr><td colspan="6" style="text-align:center;color:var(--ink-faint);padding:24px">No refunds in this period.</td></tr> }
             </tbody>
         </table>
     </div>

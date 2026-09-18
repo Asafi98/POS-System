@@ -11,8 +11,8 @@
     <div>
         <div class="card" style="padding:12px;margin-bottom:0">
             <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:flex-end">
-                <div class="form-group" style="margin:0"><label style="font-size:11px;color:#777;display:block;margin-bottom:4px">From</label><input type="date" class="form-control" style="width:150px" @bind="StartDate" /></div>
-                <div class="form-group" style="margin:0"><label style="font-size:11px;color:#777;display:block;margin-bottom:4px">To</label><input type="date" class="form-control" style="width:150px" @bind="EndDate" /></div>
+                <div class="form-group" style="margin:0"><label style="font-size:11px;color:var(--ink-muted);display:block;margin-bottom:4px">From</label><input type="date" class="form-control" style="width:150px" @bind="StartDate" /></div>
+                <div class="form-group" style="margin:0"><label style="font-size:11px;color:var(--ink-muted);display:block;margin-bottom:4px">To</label><input type="date" class="form-control" style="width:150px" @bind="EndDate" /></div>
                 <select class="form-control" style="width:160px"
                         @onchange="e => { TypeFilter = e.Value?.ToString() ?? string.Empty; ApplyFilter(); }">
                     <option value="">All Types</option>
@@ -25,8 +25,8 @@
 
         <div class="card" style="margin-top:14px" id="expensesPrintArea">
             <div style="display:flex;justify-content:space-between;margin-bottom:10px;font-size:13px">
-                <span style="color:#888">@Filtered.Count expenses</span>
-                <span>Total: <strong style="color:#ff6060">Rs. @Filtered.Sum(x=>x.ExpenseAmount).ToString("N2")</strong></span>
+                <span style="color:var(--ink-muted)">@Filtered.Count expenses</span>
+                <span>Total: <strong style="color:var(--rust)">Rs. @Filtered.Sum(x=>x.ExpenseAmount).ToString("N2")</strong></span>
             </div>
             <div class="table-wrap">
                 <table>
@@ -39,30 +39,30 @@
                                 <td style="white-space:nowrap;font-size:12px">@exp.ExpenseDate.ToString("dd MMM yyyy")</td>
                                 <td><span class="badge badge-warning">@exp.ExpenseType</span></td>
                                 <td style="font-weight:500">@exp.ExpenseName</td>
-                                <td style="color:#ff6060;font-weight:600">Rs. @exp.ExpenseAmount.ToString("N2")</td>
-                                <td style="color:#666;font-size:12px">@(exp.OutletName ?? "—")</td>
-                                <td style="color:#555;font-size:12px">@exp.ExpenseNotes</td>
+                                <td style="color:var(--rust);font-weight:600">Rs. @exp.ExpenseAmount.ToString("N2")</td>
+                                <td style="color:var(--ink-muted);font-size:12px">@(exp.OutletName ?? "—")</td>
+                                <td style="color:var(--ink-faint);font-size:12px">@exp.ExpenseNotes</td>
                                 <td><button class="btn btn-danger btn-sm" @onclick="() => Delete(exp.ExpenseId)">✕</button></td>
                             </tr>
                         }
-                        @if (!Filtered.Any()) { <tr><td colspan="7" style="text-align:center;color:#555;padding:24px">No expenses found.</td></tr> }
+                        @if (!Filtered.Any()) { <tr><td colspan="7" style="text-align:center;color:var(--ink-faint);padding:24px">No expenses found.</td></tr> }
                     </tbody>
                 </table>
             </div>
             @if (Filtered.Any())
             {
-                <div style="margin-top:16px;padding-top:14px;border-top:1px solid rgba(255,255,255,0.07)">
+                <div style="margin-top:16px;padding-top:14px;border-top:1px solid var(--border)">
                     <div class="section-divider">Breakdown by Type</div>
                     @foreach (var grp in Filtered.GroupBy(x => x.ExpenseType).OrderByDescending(g => g.Sum(x => x.ExpenseAmount)))
                     {
                         var pct = Filtered.Sum(x => x.ExpenseAmount) > 0 ? (double)(grp.Sum(x => x.ExpenseAmount) / Filtered.Sum(x => x.ExpenseAmount) * 100) : 0;
                         <div style="display:flex;justify-content:space-between;align-items:center;padding:5px 0;font-size:13px">
-                            <span style="color:#aaa">@grp.Key</span>
+                            <span style="color:var(--ink-muted)">@grp.Key</span>
                             <div style="display:flex;align-items:center;gap:10px">
-                                <div style="width:80px;height:6px;background:rgba(255,255,255,0.08);border-radius:3px">
-                                    <div style="width:@((int)pct)%;height:100%;background:#ffd12c;border-radius:3px"></div>
+                                <div style="width:80px;height:6px;background:var(--surface-3);border-radius:3px">
+                                    <div style="width:@((int)pct)%;height:100%;background:var(--green);border-radius:3px"></div>
                                 </div>
-                                <span style="color:#ffd12c;font-weight:600;min-width:100px;text-align:right">Rs. @grp.Sum(x=>x.ExpenseAmount).ToString("N2")</span>
+                                <span style="color:var(--gold);font-weight:600;min-width:100px;text-align:right">Rs. @grp.Sum(x=>x.ExpenseAmount).ToString("N2")</span>
                             </div>
                         </div>
                     }

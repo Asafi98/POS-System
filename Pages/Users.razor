@@ -37,7 +37,7 @@
                                     else if(uu.RoleName=="Cashier"){<span class="badge badge-success">Cashier</span>}
                                     else{<span class="badge badge-info">@(uu.RoleName??"—")</span>}
                                 </td>
-                                <td style="color:#888;font-size:12px">@(Outlets.FirstOrDefault(o=>o.OutletId==uu.OutletId)?.OutletName??"All")</td>
+                                <td style="color:var(--ink-muted);font-size:12px">@(Outlets.FirstOrDefault(o=>o.OutletId==uu.OutletId)?.OutletName??"All")</td>
                                 <td>@if(uu.IsActive){<span class="badge badge-success">Active</span>}else{<span class="badge badge-danger">Inactive</span>}</td>
                                 <td style="white-space:nowrap">
                                     <button class="btn btn-ghost btn-sm" @onclick="()=>EditUser(uu)">Edit</button>
@@ -46,7 +46,7 @@
                                 </td>
                             </tr>
                         }
-                        @if(!UserList.Any()){<tr><td colspan="6" style="text-align:center;color:#555;padding:24px">No users.</td></tr>}
+                        @if(!UserList.Any()){<tr><td colspan="6" style="text-align:center;color:var(--ink-faint);padding:24px">No users.</td></tr>}
                     </tbody>
                 </table>
             </div>
@@ -84,12 +84,12 @@
 {
     <div class="card">
         <div class="card-title">Role Permissions — select which pages each role can access</div>
-        <p style="font-size:12px;color:#666;margin-bottom:16px">Admin always has full access. For other roles, check the pages they should be able to see.</p>
+        <p style="font-size:12px;color:var(--ink-muted);margin-bottom:16px">Admin always has full access. For other roles, check the pages they should be able to see.</p>
         @foreach (var role in Roles.Where(r => r.RoleName != "Admin"))
         {
             var r = role;
-            <div style="margin-bottom:20px;padding:16px;background:rgba(255,255,255,0.03);border-radius:8px;border:1px solid rgba(255,255,255,0.06)">
-                <div style="font-size:14px;font-weight:700;color:#ffd12c;margin-bottom:12px">@r.RoleName</div>
+            <div style="margin-bottom:20px;padding:16px;background:var(--surface-2);border-radius:8px;border:1px solid var(--border)">
+                <div style="font-size:14px;font-weight:700;color:var(--gold);margin-bottom:12px">@r.RoleName</div>
                 <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:8px">
                     @foreach (var page in AllPages)
                     {

@@ -19,8 +19,8 @@
                             <td style="font-weight:500">@pp.PromoName</td>
                             <td><span class="badge badge-info">@(pp.Category ?? "All")</span></td>
                             <td><span class="badge badge-warning" style="font-size:13px">@pp.DiscountPct%</span></td>
-                            <td style="font-size:12px;color:#888">@pp.ValidFrom?.ToString("dd MMM yyyy")</td>
-                            <td style="font-size:12px;color:#888">@pp.ValidTo?.ToString("dd MMM yyyy")</td>
+                            <td style="font-size:12px;color:var(--ink-muted)">@pp.ValidFrom?.ToString("dd MMM yyyy")</td>
+                            <td style="font-size:12px;color:var(--ink-muted)">@pp.ValidTo?.ToString("dd MMM yyyy")</td>
                             <td>@if(isActive){<span class="badge badge-success">Active</span>}else{<span class="badge badge-danger">Inactive</span>}</td>
                             <td style="white-space:nowrap">
                                 <button class="btn btn-ghost btn-sm" @onclick="()=>Edit(pp)">Edit</button>
@@ -28,7 +28,7 @@
                             </td>
                         </tr>
                     }
-                    @if (!Promos.Any()) { <tr><td colspan="7" style="text-align:center;color:#555;padding:24px">No promotions.</td></tr> }
+                    @if (!Promos.Any()) { <tr><td colspan="7" style="text-align:center;color:var(--ink-faint);padding:24px">No promotions.</td></tr> }
                 </tbody>
             </table>
         </div>
@@ -47,7 +47,7 @@
         <div class="form-group"><label>Discount %</label><input type="number" class="form-control" @bind="F.DiscountPct" min="1" max="100" /></div>
         @if (F.DiscountPct > 0)
         {
-            <div style="background:rgba(255,160,0,0.08);border-radius:6px;padding:8px 12px;font-size:12px;color:#ffa000;margin-bottom:12px">
+            <div style="background:var(--gold-tint);border-radius:6px;padding:8px 12px;font-size:12px;color:var(--gold);margin-bottom:12px">
                 @F.DiscountPct% discount applied to @(string.IsNullOrEmpty(F.Category)?"all products":F.Category)
             </div>
         }

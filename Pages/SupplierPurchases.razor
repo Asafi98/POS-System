@@ -18,7 +18,7 @@
                     <option value="0">All Vendors</option>
                     @foreach (var v in Vendors) { <option value="@v.VendorId">@v.VendorName</option> }
                 </select>
-                <span style="color:#666;font-size:13px">@Purchases.Count purchases</span>
+                <span style="color:var(--ink-muted);font-size:13px">@Purchases.Count purchases</span>
                 <button class="btn-print" style="margin-left:auto" @onclick='() => JS.InvokeVoidAsync("printElement","purchasePrintArea")'>🖨️ Print</button>
             </div>
         </div>
@@ -34,24 +34,24 @@
                             <tr>
                                 <td style="white-space:nowrap;font-size:12px">@pp.PurchaseDate.ToString("dd MMM yyyy")</td>
                                 <td style="font-weight:500">@pp.VendorName</td>
-                                <td style="max-width:200px;font-size:12px;color:#ccc">@(pp.ItemsDescription.Length>80?pp.ItemsDescription[..80]+"…":pp.ItemsDescription)</td>
-                                <td style="color:#ffd12c;font-weight:600">Rs. @pp.TotalAmount.ToString("N2")</td>
-                                <td style="color:#25c850">Rs. @pp.AmountPaid.ToString("N2")</td>
-                                <td style="font-weight:700;color:@(pp.Balance>0?"#ff6060":"#25c850")">Rs. @pp.Balance.ToString("N2")</td>
-                                <td style="font-size:12px;color:#888">@(pp.PaymentMethod ?? "On Credit")</td>
+                                <td style="max-width:200px;font-size:12px;color:var(--ink)">@(pp.ItemsDescription.Length>80?pp.ItemsDescription[..80]+"…":pp.ItemsDescription)</td>
+                                <td style="color:var(--gold);font-weight:600">Rs. @pp.TotalAmount.ToString("N2")</td>
+                                <td style="color:var(--green)">Rs. @pp.AmountPaid.ToString("N2")</td>
+                                <td style="font-weight:700;color:@(pp.Balance>0?"var(--rust)":"var(--green)")">Rs. @pp.Balance.ToString("N2")</td>
+                                <td style="font-size:12px;color:var(--ink-muted)">@(pp.PaymentMethod ?? "On Credit")</td>
                                 <td><button class="btn btn-ghost btn-sm" @onclick="() => ViewPurchase(pp)">View</button></td>
                             </tr>
                         }
-                        @if (!Purchases.Any()) { <tr><td colspan="8" style="text-align:center;color:#555;padding:24px">No purchases recorded yet.</td></tr> }
+                        @if (!Purchases.Any()) { <tr><td colspan="8" style="text-align:center;color:var(--ink-faint);padding:24px">No purchases recorded yet.</td></tr> }
                     </tbody>
                 </table>
             </div>
             @if (Purchases.Any())
             {
-                <div style="display:flex;justify-content:flex-end;gap:30px;margin-top:14px;padding-top:12px;border-top:1px solid rgba(255,255,255,0.08)">
-                    <span style="font-size:13px;color:#888">Total: <strong style="color:#ffd12c">Rs. @Purchases.Sum(x=>x.TotalAmount).ToString("N2")</strong></span>
-                    <span style="font-size:13px;color:#888">Paid: <strong style="color:#25c850">Rs. @Purchases.Sum(x=>x.AmountPaid).ToString("N2")</strong></span>
-                    <span style="font-size:13px;color:#888">Outstanding: <strong style="color:#ff6060">Rs. @Purchases.Sum(x=>x.Balance).ToString("N2")</strong></span>
+                <div style="display:flex;justify-content:flex-end;gap:30px;margin-top:14px;padding-top:12px;border-top:1px solid var(--border)">
+                    <span style="font-size:13px;color:var(--ink-muted)">Total: <strong style="color:var(--gold)">Rs. @Purchases.Sum(x=>x.TotalAmount).ToString("N2")</strong></span>
+                    <span style="font-size:13px;color:var(--ink-muted)">Paid: <strong style="color:var(--green)">Rs. @Purchases.Sum(x=>x.AmountPaid).ToString("N2")</strong></span>
+                    <span style="font-size:13px;color:var(--ink-muted)">Outstanding: <strong style="color:var(--rust)">Rs. @Purchases.Sum(x=>x.Balance).ToString("N2")</strong></span>
                 </div>
             }
         </div>
@@ -68,9 +68,9 @@
                 </select>
                 @if (SelVendor != null)
                 {
-                    <div style="margin-top:6px;padding:8px;background:rgba(255,80,80,0.08);border-radius:6px;font-size:12px">
-                        <span style="color:#888">Current Balance: </span>
-                        <strong style="color:@(SelVendor.Balance>0?"#ff6060":"#25c850")">Rs. @SelVendor.Balance.ToString("N2")</strong>
+                    <div style="margin-top:6px;padding:8px;background:var(--rust-tint);border-radius:6px;font-size:12px">
+                        <span style="color:var(--ink-muted)">Current Balance: </span>
+                        <strong style="color:@(SelVendor.Balance>0?"var(--rust)":"var(--green)")">Rs. @SelVendor.Balance.ToString("N2")</strong>
                     </div>
                 }
             </div>
@@ -87,12 +87,12 @@
             @if (F.TotalAmount > 0)
             {
                 var remaining = F.TotalAmount - F.AmountPaid;
-                <div style="background:rgba(255,80,80,0.08);border-radius:6px;padding:10px;margin-bottom:12px;font-size:12px">
+                <div style="background:var(--rust-tint);border-radius:6px;padding:10px;margin-bottom:12px;font-size:12px">
                     <div style="display:flex;justify-content:space-between">
-                        <span style="color:#888">Balance to add to vendor:</span>
-                        <strong style="color:@(remaining>0?"#ff6060":"#25c850")">Rs. @remaining.ToString("N2")</strong>
+                        <span style="color:var(--ink-muted)">Balance to add to vendor:</span>
+                        <strong style="color:@(remaining>0?"var(--rust)":"var(--green)")">Rs. @remaining.ToString("N2")</strong>
                     </div>
-                    @if (remaining <= 0) { <div style="color:#25c850;margin-top:4px;font-size:11px">✓ Fully paid.</div> }
+                    @if (remaining <= 0) { <div style="color:var(--green);margin-top:4px;font-size:11px">✓ Fully paid.</div> }
                 </div>
             }
             <div class="form-group">
@@ -128,17 +128,17 @@
                         <div class="info-row"><span class="lbl">Method</span><span class="val">@(ViewedPurchase.PaymentMethod ?? "On Credit")</span></div>
                     </div>
                     <div>
-                        <div class="info-row"><span class="lbl">Total</span><span class="val" style="color:#ffd12c;font-weight:700">Rs. @ViewedPurchase.TotalAmount.ToString("N2")</span></div>
-                        <div class="info-row"><span class="lbl">Paid</span><span class="val" style="color:#25c850">Rs. @ViewedPurchase.AmountPaid.ToString("N2")</span></div>
-                        <div class="info-row"><span class="lbl">Balance</span><span class="val" style="color:@(ViewedPurchase.Balance>0?"#ff6060":"#25c850");font-weight:700">Rs. @ViewedPurchase.Balance.ToString("N2")</span></div>
+                        <div class="info-row"><span class="lbl">Total</span><span class="val" style="color:var(--gold);font-weight:700">Rs. @ViewedPurchase.TotalAmount.ToString("N2")</span></div>
+                        <div class="info-row"><span class="lbl">Paid</span><span class="val" style="color:var(--green)">Rs. @ViewedPurchase.AmountPaid.ToString("N2")</span></div>
+                        <div class="info-row"><span class="lbl">Balance</span><span class="val" style="color:@(ViewedPurchase.Balance>0?"var(--rust)":"var(--green)");font-weight:700">Rs. @ViewedPurchase.Balance.ToString("N2")</span></div>
                     </div>
                 </div>
                 <div class="section-divider">Items Supplied</div>
-                <div style="background:rgba(255,255,255,0.04);border-radius:6px;padding:14px;font-size:13px;color:#ccc;white-space:pre-wrap;line-height:1.7">@ViewedPurchase.ItemsDescription</div>
+                <div style="background:var(--surface-2);border-radius:6px;padding:14px;font-size:13px;color:var(--ink);white-space:pre-wrap;line-height:1.7">@ViewedPurchase.ItemsDescription</div>
                 @if (!string.IsNullOrEmpty(ViewedPurchase.Notes))
                 {
-                    <div style="margin-top:12px;padding:8px 12px;background:rgba(255,209,44,0.06);border-radius:6px;font-size:12px;color:#aaa">
-                        <strong style="color:#ffd12c">Notes: </strong>@ViewedPurchase.Notes
+                    <div style="margin-top:12px;padding:8px 12px;background:var(--gold-tint);border-radius:6px;font-size:12px;color:var(--ink-muted)">
+                        <strong style="color:var(--gold)">Notes: </strong>@ViewedPurchase.Notes
                     </div>
                 }
             </div>

@@ -41,20 +41,20 @@
                             <td style="font-weight:500">@st.ProductName</td>
                             <td><span class="badge badge-info">@st.Category</span></td>
                             <td>@(st.OutletName ?? "—")</td>
-                            <td style="color:#60aaff">@st.QuantityIn</td>
-                            <td style="color:#888">@st.QuantitySold</td>
-                            <td style="font-weight:700;color:@(st.QuantityCurrent<=st.ReorderLevel?"#ff6060":st.QuantityCurrent<=st.ReorderLevel*2?"#ffa000":"#25c850")">@st.QuantityCurrent</td>
-                            <td style="color:#666">@st.ReorderLevel</td>
+                            <td style="color:var(--blue)">@st.QuantityIn</td>
+                            <td style="color:var(--ink-muted)">@st.QuantitySold</td>
+                            <td style="font-weight:700;color:@(st.QuantityCurrent<=st.ReorderLevel?"var(--rust)":st.QuantityCurrent<=st.ReorderLevel*2?"var(--gold)":"var(--green)")">@st.QuantityCurrent</td>
+                            <td style="color:var(--ink-muted)">@st.ReorderLevel</td>
                             <td>
                                 @if (st.QuantityCurrent <= 0) { <span class="badge badge-danger">Out of Stock</span> }
                                 else if (st.QuantityCurrent <= st.ReorderLevel) { <span class="badge badge-danger">Low Stock</span> }
                                 else if (st.QuantityCurrent <= st.ReorderLevel * 2) { <span class="badge badge-warning">Medium</span> }
                                 else { <span class="badge badge-success">In Stock</span> }
                             </td>
-                            <td style="font-size:12px;color:#555">@st.LastUpdated.ToString("dd MMM yy")</td>
+                            <td style="font-size:12px;color:var(--ink-faint)">@st.LastUpdated.ToString("dd MMM yy")</td>
                         </tr>
                     }
-                    @if (!StockFiltered.Any()) { <tr><td colspan="9" style="text-align:center;color:#555;padding:24px">No stock records.</td></tr> }
+                    @if (!StockFiltered.Any()) { <tr><td colspan="9" style="text-align:center;color:var(--ink-faint);padding:24px">No stock records.</td></tr> }
                 </tbody>
             </table>
         </div>
@@ -66,7 +66,7 @@
     <div class="card">
         @if (LowStockList.Any())
         {
-            <div style="padding:10px 0 14px;color:#ff6060;font-size:13px;font-weight:600">⚠️ @LowStockList.Count product(s) need restocking</div>
+            <div style="padding:10px 0 14px;color:var(--rust);font-size:13px;font-weight:600">⚠️ @LowStockList.Count product(s) need restocking</div>
             <div class="table-wrap">
                 <table>
                     <thead><tr><th>Product</th><th>Barcode</th><th>Category</th><th>Outlet</th><th>Current</th><th>Reorder Level</th><th>Shortage</th></tr></thead>
@@ -74,20 +74,20 @@
                         @foreach (var s in LowStockList)
                         {
                             <tr>
-                                <td style="font-weight:500;color:#ff9060">@s.ProductName</td>
-                                <td style="color:#666;font-size:12px">@(s.ProBarcode ?? "—")</td>
+                                <td style="font-weight:500;color:var(--rust)">@s.ProductName</td>
+                                <td style="color:var(--ink-muted);font-size:12px">@(s.ProBarcode ?? "—")</td>
                                 <td>@s.Category</td>
                                 <td>@(s.OutletName ?? "—")</td>
-                                <td style="color:#ff6060;font-weight:700">@s.QuantityCurrent</td>
+                                <td style="color:var(--rust);font-weight:700">@s.QuantityCurrent</td>
                                 <td>@s.ReorderLevel</td>
-                                <td style="color:#ff6060">@(s.ReorderLevel - s.QuantityCurrent) needed</td>
+                                <td style="color:var(--rust)">@(s.ReorderLevel - s.QuantityCurrent) needed</td>
                             </tr>
                         }
                     </tbody>
                 </table>
             </div>
         }
-        else { <p style="color:#25c850;text-align:center;padding:24px">✓ All stock levels are healthy!</p> }
+        else { <p style="color:var(--green);text-align:center;padding:24px">✓ All stock levels are healthy!</p> }
     </div>
 }
 
@@ -110,7 +110,7 @@
                     </div>
                 }
             </div>
-            @if (SelAddProduct != null) { <div style="margin-top:6px;color:#ffd12c;font-size:12px">✓ @SelAddProduct.ProName selected</div> }
+            @if (SelAddProduct != null) { <div style="margin-top:6px;color:var(--gold);font-size:12px">✓ @SelAddProduct.ProName selected</div> }
         </div>
         <div class="form-group">
             <label>Outlet</label>
