@@ -53,6 +53,7 @@ public class Customer
     public string? CustomerAddress { get; set; }
     public string? CustomerEmail { get; set; }
     public string? CustomerNotes { get; set; }
+    public DateTime DateAcquired { get; set; } = DateTime.Today;
     public bool IsActive { get; set; } = true;
     public DateTime CreatedAt { get; set; }
 }

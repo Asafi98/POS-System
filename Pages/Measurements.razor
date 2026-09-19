@@ -357,6 +357,7 @@
             Scans[garmentType] = await MeasureSvc.GetScanAsync(SelCustomer.CustomerId, garmentType);
             Msg = $"{garmentType} scan uploaded."; IsErr = false;
         }
+        catch (ArgumentException ex) { Msg = ex.Message; IsErr = true; }
         catch { Msg = "Something went wrong. Please try again."; IsErr = true; }
     }
 
@@ -369,6 +370,7 @@
             Scans[garmentType] = null;
             Msg = $"{garmentType} scan removed."; IsErr = false;
         }
+        catch (ArgumentException ex) { Msg = ex.Message; IsErr = true; }
         catch { Msg = "Something went wrong. Please try again."; IsErr = true; }
     }
 
@@ -407,10 +409,10 @@
         ShowPrint = true;
     }
 
-    async Task SaveShirt()  { try{await MeasureSvc.SaveShirtAsync(Shirt!);Msg="Shirt saved.";IsErr=false;}catch{Msg="Something went wrong. Please try again.";IsErr=true;} }
-    async Task SavePant()   { try{await MeasureSvc.SavePantAsync(Pant!);Msg="Pant saved.";IsErr=false;}catch{Msg="Something went wrong. Please try again.";IsErr=true;} }
-    async Task SaveWc()     { try{await MeasureSvc.SaveWaistcoatAsync(Wc!);Msg="Waistcoat saved.";IsErr=false;}catch{Msg="Something went wrong. Please try again.";IsErr=true;} }
-    async Task SaveSK()     { try{await MeasureSvc.SaveShalwarKameezAsync(SK!);Msg="Shalwar Kameez saved.";IsErr=false;}catch{Msg="Something went wrong. Please try again.";IsErr=true;} }
-    async Task SaveCoat()   { try{await MeasureSvc.SaveCoatAsync(Coat!);Msg=$"{Coat!.CoatType} saved.";IsErr=false;}catch{Msg="Something went wrong. Please try again.";IsErr=true;} }
-    async Task SaveSuit()   { try{await MeasureSvc.SaveSuit2PieceAsync(Suit!);Msg="2-Piece Suit saved.";IsErr=false;}catch{Msg="Something went wrong. Please try again.";IsErr=true;} }
+    async Task SaveShirt()  { try{await MeasureSvc.SaveShirtAsync(Shirt!);Msg="Shirt saved.";IsErr=false;}catch(ArgumentException ex){Msg=ex.Message;IsErr=true;}catch{Msg="Something went wrong. Please try again.";IsErr=true;} }
+    async Task SavePant()   { try{await MeasureSvc.SavePantAsync(Pant!);Msg="Pant saved.";IsErr=false;}catch(ArgumentException ex){Msg=ex.Message;IsErr=true;}catch{Msg="Something went wrong. Please try again.";IsErr=true;} }
+    async Task SaveWc()     { try{await MeasureSvc.SaveWaistcoatAsync(Wc!);Msg="Waistcoat saved.";IsErr=false;}catch(ArgumentException ex){Msg=ex.Message;IsErr=true;}catch{Msg="Something went wrong. Please try again.";IsErr=true;} }
+    async Task SaveSK()     { try{await MeasureSvc.SaveShalwarKameezAsync(SK!);Msg="Shalwar Kameez saved.";IsErr=false;}catch(ArgumentException ex){Msg=ex.Message;IsErr=true;}catch{Msg="Something went wrong. Please try again.";IsErr=true;} }
+    async Task SaveCoat()   { try{await MeasureSvc.SaveCoatAsync(Coat!);Msg=$"{Coat!.CoatType} saved.";IsErr=false;}catch(ArgumentException ex){Msg=ex.Message;IsErr=true;}catch{Msg="Something went wrong. Please try again.";IsErr=true;} }
+    async Task SaveSuit()   { try{await MeasureSvc.SaveSuit2PieceAsync(Suit!);Msg="2-Piece Suit saved.";IsErr=false;}catch(ArgumentException ex){Msg=ex.Message;IsErr=true;}catch{Msg="Something went wrong. Please try again.";IsErr=true;} }
 }

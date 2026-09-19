@@ -1,3 +1,4 @@
+using System.Text.RegularExpressions;
 using Dapper;
 using HusnaPOS.Data;
 using HusnaPOS.Models;
@@ -16,6 +17,7 @@ public class CustomerService
             SELECT customerid AS CustomerId, customername AS CustomerName,
                    customerphone AS CustomerPhone, customeraddress AS CustomerAddress,
                    customer_email AS CustomerEmail, customer_notes AS CustomerNotes,
+                   IFNULL(date_acquired, DATE(created_at)) AS DateAcquired,
                    is_active AS IsActive, created_at AS CreatedAt
             FROM customer WHERE is_active=1 ORDER BY customername LIMIT 500");
         return r.ToList();
@@ -23,11 +25,18 @@ public class CustomerService
 
     public async Task<List<Customer>> SearchAsync(string text)
     {
+        if (string.IsNullOrWhiteSpace(text) || text.Trim().Length < 2)
+            return new();
+        text = text.Trim();
+        if (text.Length > 100) text = text[..100];
+
         using var conn = _db.CreateConnection();
         var r = await conn.QueryAsync<Customer>(@"
             SELECT customerid AS CustomerId, customername AS CustomerName,
                    customerphone AS CustomerPhone, customeraddress AS CustomerAddress,
-                   customer_email AS CustomerEmail, is_active AS IsActive
+                   customer_email AS CustomerEmail,
+                   IFNULL(date_acquired, DATE(created_at)) AS DateAcquired,
+                   is_active AS IsActive
             FROM customer
             WHERE is_active=1 AND (customername LIKE @t OR customerphone LIKE @t)
             LIMIT 50",
@@ -39,53 +48,88 @@ public class CustomerService
     {
         if (string.IsNullOrWhiteSpace(c.CustomerName))
             throw new ArgumentException("Customer name is required.");
+        c.CustomerName = c.CustomerName.Trim();
+        if (c.CustomerName.Length > 200) c.CustomerName = c.CustomerName[..200];
+
+        c.CustomerPhone = SanitizePhone(c.CustomerPhone) ?? "";
+        c.CustomerEmail = ValidateEmail(c.CustomerEmail);
+        c.CustomerAddress = TrimField(c.CustomerAddress, 500);
+        c.CustomerNotes = TrimField(c.CustomerNotes, 1000);
+
+        if (c.DateAcquired == default || c.DateAcquired > DateTime.Today)
+            c.DateAcquired = DateTime.Today;
+
         using var conn = _db.CreateConnection();
         await conn.ExecuteAsync(@"
-            INSERT INTO customer(customername, customerphone, customeraddress, customer_email, customer_notes)
+            INSERT INTO customer(customername, customerphone, customeraddress,
+                                 customer_email, customer_notes, date_acquired)
             VALUES(@CustomerName,
                    NULLIF(@CustomerPhone, ''),
                    NULLIF(@CustomerAddress, ''),
                    NULLIF(@CustomerEmail, ''),
-                   NULLIF(@CustomerNotes, ''))",
+                   NULLIF(@CustomerNotes, ''),
+                   @DateAcquired)",
             new
             {
                 c.CustomerName,
                 CustomerPhone   = c.CustomerPhone   ?? string.Empty,
                 CustomerAddress = c.CustomerAddress ?? string.Empty,
                 CustomerEmail   = c.CustomerEmail   ?? string.Empty,
-                CustomerNotes   = c.CustomerNotes   ?? string.Empty
+                CustomerNotes   = c.CustomerNotes   ?? string.Empty,
+                c.DateAcquired
             });
         return await conn.QuerySingleAsync<int>("SELECT LAST_INSERT_ID()");
     }
 
     public async Task UpdateAsync(Customer c)
     {
+        if (c.CustomerId <= 0)
+            throw new ArgumentException("Invalid customer.");
+        if (string.IsNullOrWhiteSpace(c.CustomerName))
+            throw new ArgumentException("Customer name is required.");
+        c.CustomerName = c.CustomerName.Trim();
+        if (c.CustomerName.Length > 200) c.CustomerName = c.CustomerName[..200];
+
+        c.CustomerPhone = SanitizePhone(c.CustomerPhone) ?? "";
+        c.CustomerEmail = ValidateEmail(c.CustomerEmail);
+        c.CustomerAddress = TrimField(c.CustomerAddress, 500);
+        c.CustomerNotes = TrimField(c.CustomerNotes, 1000);
+
+        if (c.DateAcquired == default || c.DateAcquired > DateTime.Today)
+            c.DateAcquired = DateTime.Today;
+
         using var conn = _db.CreateConnection();
         await conn.ExecuteAsync(@"
             UPDATE customer
-            SET customerphone   = NULLIF(@CustomerPhone, ''),
+            SET customername    = @CustomerName,
+                customerphone   = NULLIF(@CustomerPhone, ''),
                 customeraddress = NULLIF(@CustomerAddress, ''),
                 customer_email  = NULLIF(@CustomerEmail, ''),
-                customer_notes  = NULLIF(@CustomerNotes, '')
+                customer_notes  = NULLIF(@CustomerNotes, ''),
+                date_acquired   = @DateAcquired
             WHERE customerid=@CustomerId",
             new
             {
                 c.CustomerId,
+                c.CustomerName,
                 CustomerPhone   = c.CustomerPhone   ?? string.Empty,
                 CustomerAddress = c.CustomerAddress ?? string.Empty,
                 CustomerEmail   = c.CustomerEmail   ?? string.Empty,
-                CustomerNotes   = c.CustomerNotes   ?? string.Empty
+                CustomerNotes   = c.CustomerNotes   ?? string.Empty,
+                c.DateAcquired
             });
     }
 
     public async Task DeleteAsync(int id)
     {
+        if (id <= 0) throw new ArgumentException("Invalid customer.");
         using var conn = _db.CreateConnection();
         await conn.ExecuteAsync("UPDATE customer SET is_active=0 WHERE customerid=@id", new { id });
     }
 
     public async Task<decimal> GetOutstandingBalanceAsync(int customerId)
     {
+        if (customerId <= 0) return 0;
         using var conn = _db.CreateConnection();
         return await conn.QuerySingleAsync<decimal>(@"
             SELECT IFNULL(SUM(balance), 0)
@@ -96,6 +140,7 @@ public class CustomerService
 
     public async Task<List<CustomerPayment>> GetPaymentHistoryAsync(int customerId)
     {
+        if (customerId <= 0) return new();
         using var conn = _db.CreateConnection();
         var r = await conn.QueryAsync<CustomerPayment>(@"
             SELECT cp.cp_id AS CpId, cp.customerid AS CustomerId,
@@ -104,13 +149,18 @@ public class CustomerService
                    cp.payment_method AS PaymentMethod, cp.payment_notes AS PaymentNotes
             FROM customer_payments cp
             JOIN customer c ON cp.customerid=c.customerid
-            WHERE cp.customerid=@id ORDER BY cp.payment_date DESC",
+            WHERE cp.customerid=@id ORDER BY cp.payment_date DESC LIMIT 100",
             new { id = customerId });
         return r.ToList();
     }
 
     public async Task RecordPaymentAsync(CustomerPayment cp)
     {
+        if (cp.CustomerId <= 0)
+            throw new ArgumentException("Invalid customer.");
+        if (cp.AmountReceived <= 0)
+            throw new ArgumentException("Payment amount must be greater than zero.");
+
         using var conn = _db.CreateConnection();
         await conn.OpenAsync();
         using var tx = await conn.BeginTransactionAsync();
@@ -132,7 +182,6 @@ public class CustomerService
 
             if (cp.InvoiceId.HasValue)
             {
-                // Payment against a specific invoice
                 await conn.ExecuteAsync(@"
                     UPDATE invoices
                     SET amount_payed = amount_payed + @amt,
@@ -142,8 +191,6 @@ public class CustomerService
             }
             else
             {
-                // General payment against the customer's balance — apply FIFO
-                // (oldest invoice first) across all of their open invoices.
                 var openInvoices = (await conn.QueryAsync<OpenInvoiceRow>(@"
                     SELECT invoice_id AS InvoiceId, balance AS Balance
                     FROM invoices
@@ -171,4 +218,26 @@ public class CustomerService
     }
 
     record OpenInvoiceRow(int InvoiceId, decimal Balance);
+
+    static string? SanitizePhone(string? phone)
+    {
+        if (string.IsNullOrWhiteSpace(phone)) return null;
+        phone = Regex.Replace(phone.Trim(), @"[^\d+\s\-]", "");
+        return phone.Length > 20 ? phone[..20] : (phone.Length == 0 ? null : phone);
+    }
+
+    static string? ValidateEmail(string? email)
+    {
+        if (string.IsNullOrWhiteSpace(email)) return null;
+        email = email.Trim();
+        if (email.Length > 255) return null;
+        return Regex.IsMatch(email, @"^[^@\s]+@[^@\s]+\.[^@\s]+$") ? email : null;
+    }
+
+    static string? TrimField(string? val, int maxLen)
+    {
+        if (string.IsNullOrWhiteSpace(val)) return null;
+        val = val.Trim();
+        return val.Length > maxLen ? val[..maxLen] : val;
+    }
 }

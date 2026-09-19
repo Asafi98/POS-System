@@ -705,9 +705,33 @@ public class MeasurementService
         foreach (var prop in typeof(T).GetProperties())
         {
             var val = prop.GetValue(obj);
-            dict[prop.Name] = val is string s ? (object)(s ?? string.Empty) : val;
+            if (val is string s)
+            {
+                if (prop.Name is "Comments" or "CoatType")
+                {
+                    s = s?.Trim() ?? string.Empty;
+                    if (s.Length > 500) s = s[..500];
+                }
+                else if (prop.Name != "CustomerId")
+                {
+                    s = SanitizeMeasurement(s);
+                }
+                dict[prop.Name] = s;
+            }
+            else
+            {
+                dict[prop.Name] = val;
+            }
         }
         return dict;
+    }
+
+    static string SanitizeMeasurement(string? val)
+    {
+        if (string.IsNullOrWhiteSpace(val)) return string.Empty;
+        val = val.Trim();
+        val = System.Text.RegularExpressions.Regex.Replace(val, @"[^\d\.\/\s]", "");
+        return val.Length > 10 ? val[..10] : val;
     }
 
     // ── Scanned size-form documents (one per customer + garment type) ──
@@ -732,8 +756,31 @@ public class MeasurementService
             new { id = customerId, g = garmentType });
     }
 
+    static readonly HashSet<string> AllowedContentTypes = new(StringComparer.OrdinalIgnoreCase)
+        { "image/jpeg", "image/png", "image/webp", "application/pdf" };
+
+    static readonly HashSet<string> AllowedGarmentTypes = new(StringComparer.OrdinalIgnoreCase)
+        { "Shirt", "Pant", "Waistcoat", "Shalwar Kameez", "Coat / Sherwani", "2-Piece Suit" };
+
     public async Task SaveScanAsync(int customerId, string garmentType, string? fileName, string contentType, byte[] data)
     {
+        if (customerId <= 0)
+            throw new ArgumentException("Invalid customer.");
+        if (!AllowedGarmentTypes.Contains(garmentType))
+            throw new ArgumentException("Invalid garment type.");
+        if (!AllowedContentTypes.Contains(contentType))
+            throw new ArgumentException("Only JPEG, PNG, WebP, and PDF files are allowed.");
+        if (data.Length > 8 * 1024 * 1024)
+            throw new ArgumentException("File too large. Maximum 8 MB.");
+        if (data.Length == 0)
+            throw new ArgumentException("File is empty.");
+
+        if (!string.IsNullOrEmpty(fileName))
+        {
+            fileName = Path.GetFileName(fileName);
+            if (fileName.Length > 255) fileName = fileName[..255];
+        }
+
         using var conn = _db.CreateConnection();
         await conn.ExecuteAsync(@"
             INSERT INTO measurement_scans(customerid, garment_type, file_name, content_type, file_data)
@@ -746,6 +793,8 @@ public class MeasurementService
 
     public async Task DeleteScanAsync(int customerId, string garmentType)
     {
+        if (customerId <= 0)
+            throw new ArgumentException("Invalid customer.");
         using var conn = _db.CreateConnection();
         await conn.ExecuteAsync(
             "DELETE FROM measurement_scans WHERE customerid=@id AND garment_type=@g",

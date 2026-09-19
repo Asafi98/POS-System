@@ -3,7 +3,7 @@
 @inject IJSRuntime JS
 
 <div class="page-header">
-    <h1>👥 Customers</h1>
+    <h1>Customers</h1>
     <p>Manage customers and track balances</p>
 </div>
 
@@ -19,11 +19,11 @@
         <div class="card" id="customersPrintArea">
             <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px">
                 <span style="font-size:12px;color:var(--ink-muted)">@FilteredList.Count customers</span>
-                <button class="btn-print" @onclick='() => JS.InvokeVoidAsync("printElement","customersPrintArea")'>🖨️ Print</button>
+                <button class="btn-print" @onclick='() => JS.InvokeVoidAsync("printElement","customersPrintArea")'>Print</button>
             </div>
             <div class="table-wrap">
                 <table>
-                    <thead><tr><th>Name</th><th>Phone</th><th>Email</th><th>Address</th><th>Since</th><th>Actions</th></tr></thead>
+                    <thead><tr><th>Name</th><th>Phone</th><th>Email</th><th>Acquired</th><th>Since</th><th>Actions</th></tr></thead>
                     <tbody>
                         @foreach (var c in FilteredList)
                         {
@@ -32,7 +32,7 @@
                                 <td style="font-weight:500">@cust.CustomerName</td>
                                 <td>@cust.CustomerPhone</td>
                                 <td style="color:var(--ink-muted)">@(cust.CustomerEmail ?? "—")</td>
-                                <td style="color:var(--ink-muted);font-size:12px">@(cust.CustomerAddress ?? "—")</td>
+                                <td style="font-size:12px;color:var(--gold-deep);font-weight:600">@cust.DateAcquired.ToString("dd MMM yyyy")</td>
                                 <td style="font-size:12px;color:var(--ink-muted)">@cust.CreatedAt.ToString("MMM yyyy")</td>
                                 <td style="white-space:nowrap">
                                     <button class="btn btn-ghost btn-sm" @onclick="() => ViewCustomer(cust)">View</button>
@@ -58,6 +58,10 @@
             <div class="form-group"><label>Mobile No</label><input class="form-control" @bind="F.CustomerPhone" placeholder="03xx-xxxxxxx" /></div>
             <div class="form-group"><label>Email</label><input class="form-control" @bind="F.CustomerEmail" placeholder="optional" /></div>
             <div class="form-group"><label>Address</label><input class="form-control" @bind="F.CustomerAddress" /></div>
+            <div class="form-group">
+                <label>Date Acquired</label>
+                <input type="date" class="form-control" @bind="F.DateAcquired" max="@DateTime.Today.ToString("yyyy-MM-dd")" />
+            </div>
             <div class="form-group"><label>Notes</label><textarea class="form-control" rows="2" @bind="F.CustomerNotes"></textarea></div>
             <div class="btn-row">
                 <button class="btn btn-primary" @onclick="SaveCustomer">@(IsEditing ? "Update" : "Add Customer")</button>
@@ -74,18 +78,22 @@
             <div class="modal-header">
                 <h2>@ViewedCustomer.CustomerName</h2>
                 <div style="display:flex;gap:8px">
-                    <button class="btn-print" @onclick='() => JS.InvokeVoidAsync("printElement","customerDetailPrint")'>🖨️ Print</button>
+                    <button class="btn-print" @onclick='() => JS.InvokeVoidAsync("printElement","customerDetailPrint")'>Print</button>
                     <button class="btn btn-ghost btn-sm" @onclick="() => ViewedCustomer = null">✕</button>
                 </div>
             </div>
             <div class="modal-body" id="customerDetailPrint">
                 <div class="form-row cols-2">
                     <div>
-                        <div class="info-row"><span class="lbl">Phone</span><span class="val">@ViewedCustomer.CustomerPhone</span></div>
+                        <div class="info-row"><span class="lbl">Phone</span><span class="val">@(ViewedCustomer.CustomerPhone ?? "—")</span></div>
                         <div class="info-row"><span class="lbl">Email</span><span class="val">@(ViewedCustomer.CustomerEmail ?? "—")</span></div>
                         <div class="info-row"><span class="lbl">Address</span><span class="val">@(ViewedCustomer.CustomerAddress ?? "—")</span></div>
                     </div>
                     <div>
+                        <div class="info-row">
+                            <span class="lbl">Date Acquired</span>
+                            <span class="val" style="color:var(--gold-deep);font-weight:700">@ViewedCustomer.DateAcquired.ToString("dd MMM yyyy")</span>
+                        </div>
                         <div class="info-row">
                             <span class="lbl">Outstanding Balance</span>
                             <span class="val" style="color:var(--rust);font-size:16px;font-weight:700">Rs. @OutstandingDue.ToString("N2")</span>
@@ -100,7 +108,7 @@
                 {
                     <div class="section-divider">Record Payment Against Balance</div>
                     <div class="form-row cols-2">
-                        <div class="form-group"><label>Amount Received</label><input type="number" class="form-control" @bind="PayAmt" /></div>
+                        <div class="form-group"><label>Amount Received</label><input type="number" class="form-control" @bind="PayAmt" min="0" /></div>
                         <div class="form-group">
                             <label>Method</label>
                             <select class="form-control" @bind="PayMethod">
@@ -108,7 +116,7 @@
                             </select>
                         </div>
                     </div>
-                    <button class="btn btn-success" @onclick="RecordPayment">✓ Record Payment</button>
+                    <button class="btn btn-success" @onclick="RecordPayment">Record Payment</button>
                 }
                 <div class="section-divider">Payment History</div>
                 <div class="table-wrap">
@@ -151,7 +159,21 @@
         ? AllCustomers
         : AllCustomers.Where(c => c.CustomerName.Contains(Search, StringComparison.OrdinalIgnoreCase) || (c.CustomerPhone?.Contains(Search) ?? false)).ToList();
 
-    void EditCustomer(Customer c) { F = new Customer { CustomerId=c.CustomerId,CustomerName=c.CustomerName,CustomerPhone=c.CustomerPhone,CustomerEmail=c.CustomerEmail,CustomerAddress=c.CustomerAddress,CustomerNotes=c.CustomerNotes }; IsEditing=true; }
+    void EditCustomer(Customer c)
+    {
+        F = new Customer
+        {
+            CustomerId = c.CustomerId,
+            CustomerName = c.CustomerName,
+            CustomerPhone = c.CustomerPhone,
+            CustomerEmail = c.CustomerEmail,
+            CustomerAddress = c.CustomerAddress,
+            CustomerNotes = c.CustomerNotes,
+            DateAcquired = c.DateAcquired
+        };
+        IsEditing = true;
+    }
+
     void CancelEdit() { F = new(); IsEditing = false; }
 
     async Task ViewCustomer(Customer c)
@@ -171,6 +193,7 @@
             Msg = IsEditing ? "Customer updated." : "Customer added."; IsErr = false;
             F = new(); IsEditing = false; AllCustomers = await CustomerSvc.GetAllAsync(); Filter();
         }
+        catch (ArgumentException ex) { Msg = ex.Message; IsErr = true; }
         catch { Msg = "Something went wrong. Please try again."; IsErr = true; }
     }
 
@@ -183,6 +206,7 @@
     async Task RecordPayment()
     {
         if (PayAmt <= 0) { Msg = "Enter a valid amount."; IsErr = true; return; }
+        if (PayAmt > OutstandingDue) { Msg = $"Amount exceeds outstanding balance (Rs. {OutstandingDue:N2})."; IsErr = true; return; }
         try
         {
             await CustomerSvc.RecordPaymentAsync(new CustomerPayment { CustomerId=ViewedCustomer!.CustomerId,AmountReceived=PayAmt,PaymentDate=DateTime.Today,PaymentMethod=PayMethod });
@@ -191,6 +215,7 @@
             PayHistory = await CustomerSvc.GetPaymentHistoryAsync(ViewedCustomer.CustomerId);
             PayAmt = 0;
         }
+        catch (ArgumentException ex) { Msg = ex.Message; IsErr = true; }
         catch { Msg = "Something went wrong. Please try again."; IsErr = true; }
     }
 }
