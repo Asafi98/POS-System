@@ -108,7 +108,8 @@ public class InvoiceService
                     new { amt = amount, iid = linkedInvoiceId.Value }, tx);
             }
 
-            // Also insert into customer_payments for the payments history tab
+            // Record in customer_payments using the RECOVERY invoice id (not linked)
+            // to prevent double-counting in reports
             await conn.ExecuteAsync(@"
                 INSERT INTO customer_payments(customerid, invoice_id, amount_received,
                     payment_date, payment_method, payment_notes)
@@ -116,7 +117,7 @@ public class InvoiceService
                 new
                 {
                     cid       = customerId,
-                    iid       = linkedInvoiceId ?? (object)DBNull.Value,
+                    iid       = newId,
                     amt       = amount,
                     today     = DateTime.Today,
                     payMethod = paymentMethod,
@@ -253,10 +254,11 @@ public class InvoiceService
 
             // An Order is created whenever the cart has an "Unstitched" item (a stitching/tailoring
             // job) or a trial date was set. Delivery Date is required by the caller in that case.
-            bool hasUnstitchedItem = cartItems.Any(c =>
-                string.Equals(c.Category, "Unstitched", StringComparison.OrdinalIgnoreCase));
+            bool hasOrderItem = cartItems.Any(c =>
+                string.Equals(c.Category, "Unstitched", StringComparison.OrdinalIgnoreCase) ||
+                string.Equals(c.Category, "Services", StringComparison.OrdinalIgnoreCase));
 
-            if (inv.TrialDate.HasValue || hasUnstitchedItem)
+            if (inv.TrialDate.HasValue || hasOrderItem)
             {
                 await conn.ExecuteAsync(@"
                     INSERT INTO orders(invoice_id, customerid, customername, outlet_id, order_status, trial_date, delivery_date)
@@ -278,12 +280,24 @@ public class InvoiceService
                     VALUES(@oid, 'Pending', NULLIF(@by, ''))",
                     new { oid = orderId, by = inv.CreatedBy ?? string.Empty }, tx);
 
+                // Load outsource settings to flag outsourced items
+                var outsourced = (await conn.QueryAsync<string>(
+                    "SELECT garment_type FROM outsource_settings WHERE is_active=1",
+                    transaction: tx)).ToHashSet(StringComparer.OrdinalIgnoreCase);
+
                 foreach (var item in cartItems)
                 {
+                    bool isOutsrc = !string.IsNullOrEmpty(item.GarmentType)
+                        && outsourced.Contains(item.GarmentType);
+
                     await conn.ExecuteAsync(@"
-                        INSERT INTO order_items(order_id, pro_id, product_name, quantity)
-                        VALUES(@oid, @pid, @pname, @qty)",
-                        new { oid = orderId, pid = item.ProId, pname = item.Name, qty = item.Quantity }, tx);
+                        INSERT INTO order_items(order_id, pro_id, product_name, quantity,
+                            item_status, garment_type, is_outsourced)
+                        VALUES(@oid, @pid, @pname, @qty, 'Pending', @gt, @iso)",
+                        new { oid = orderId, pid = item.ProId, pname = item.Name,
+                              qty = item.Quantity,
+                              gt = item.GarmentType ?? (object)DBNull.Value,
+                              iso = isOutsrc }, tx);
                 }
             }
 
@@ -323,8 +337,25 @@ public class InvoiceService
                 }
             }
 
+            await conn.ExecuteAsync(@"
+                UPDATE invoices SET is_void=1,
+                    voided_by  = @vby,
+                    void_reason = @vr,
+                    voided_at  = NOW()
+                WHERE invoice_id=@id",
+                new { id, vby = voidedBy ?? (object)DBNull.Value,
+                      vr = voidReason ?? (object)DBNull.Value }, tx);
+
+            // Cancel any linked orders so they don't appear in factory
             await conn.ExecuteAsync(
-                "UPDATE invoices SET is_void=1 WHERE invoice_id=@id", new { id }, tx);
+                "UPDATE orders SET order_status='Cancelled' WHERE invoice_id=@id",
+                new { id }, tx);
+            await conn.ExecuteAsync(@"
+                UPDATE order_items oi
+                INNER JOIN orders o ON oi.order_id = o.order_id
+                SET oi.item_status='Cancelled'
+                WHERE o.invoice_id=@id",
+                new { id }, tx);
 
             await tx.CommitAsync();
         }
@@ -362,7 +393,6 @@ public class InvoiceService
                         amt   = item.UnitPrice * item.Quantity
                     }, tx);
 
-                // Refunded items go back into stock for the invoice's outlet
                 if (item.ProId.HasValue && outletId.HasValue)
                 {
                     await conn.ExecuteAsync(@"
@@ -372,6 +402,14 @@ public class InvoiceService
                         new { qty = item.Quantity, pid = item.ProId.Value, oid = outletId.Value }, tx);
                 }
             }
+
+            // Adjust invoice balance to reflect the refund
+            await conn.ExecuteAsync(@"
+                UPDATE invoices
+                SET amount_payed = GREATEST(0, amount_payed - @amt),
+                    balance      = balance + @amt
+                WHERE invoice_id = @iid",
+                new { amt = amount, iid = invoiceId }, tx);
 
             await tx.CommitAsync();
             return refundId;

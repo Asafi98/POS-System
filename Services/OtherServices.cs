@@ -37,13 +37,88 @@ public class OrderService
             SELECT oi.order_item_id AS OrderItemId, oi.order_id AS OrderId,
                    oi.pro_id AS ProId, oi.product_name AS ProductName,
                    IFNULL(p.pro_cat, '') AS ProCat,
-                   oi.quantity AS Quantity, oi.item_notes AS ItemNotes
+                   oi.quantity AS Quantity, oi.item_notes AS ItemNotes,
+                   IFNULL(oi.item_status, 'Pending') AS ItemStatus,
+                   oi.garment_type AS GarmentType,
+                   IFNULL(oi.is_outsourced, 0) AS IsOutsourced,
+                   oi.outsource_vendor AS OutsourceVendor,
+                   oi.sent_to_factory_at AS SentToFactoryAt,
+                   oi.factory_accepted_at AS FactoryAcceptedAt,
+                   oi.sent_to_shop_at AS SentToShopAt
             FROM order_items oi
             LEFT JOIN products p ON oi.pro_id = p.pro_id
             WHERE oi.order_id=@id", new { id = orderId });
         return r.ToList();
     }
 
+    // Updates status for a SINGLE item within an order, then recomputes the order-level status
+    public async Task UpdateItemStatusAsync(int orderItemId, string status, string? changedBy = null)
+    {
+        using var conn = _db.CreateConnection();
+        await conn.OpenAsync();
+        using var tx = await conn.BeginTransactionAsync();
+        try
+        {
+            var orderId = await conn.QuerySingleAsync<int>(
+                "SELECT order_id FROM order_items WHERE order_item_id=@id",
+                new { id = orderItemId }, tx);
+
+            await conn.ExecuteAsync(
+                "UPDATE order_items SET item_status=@s WHERE order_item_id=@id",
+                new { s = status, id = orderItemId }, tx);
+
+            // Track factory-related timestamps
+            if (status == "Sent to Factory")
+                await conn.ExecuteAsync(
+                    "UPDATE order_items SET sent_to_factory_at=NOW() WHERE order_item_id=@id",
+                    new { id = orderItemId }, tx);
+            else if (status == "Arrived at Factory")
+                await conn.ExecuteAsync(
+                    "UPDATE order_items SET factory_accepted_at=NOW() WHERE order_item_id=@id",
+                    new { id = orderItemId }, tx);
+            else if (status == "Sent to Shop")
+                await conn.ExecuteAsync(
+                    "UPDATE order_items SET sent_to_shop_at=NOW() WHERE order_item_id=@id",
+                    new { id = orderItemId }, tx);
+
+            await conn.ExecuteAsync(@"
+                INSERT INTO order_status_history(order_id, order_item_id, status, changed_by)
+                VALUES(@oid, @iid, @s, NULLIF(@by, ''))",
+                new { oid = orderId, iid = orderItemId, s = status,
+                      by = changedBy ?? string.Empty }, tx);
+
+            // Recompute order-level status from all item statuses
+            var itemStatuses = (await conn.QueryAsync<string>(
+                "SELECT item_status FROM order_items WHERE order_id=@id",
+                new { id = orderId }, tx)).ToList();
+
+            string orderStatus;
+            var distinct = itemStatuses.Distinct().ToList();
+            if (distinct.Count == 1)
+                orderStatus = distinct[0];
+            else if (distinct.All(s => s == "Delivered"))
+                orderStatus = "Delivered";
+            else if (distinct.All(s => s == "Cancelled"))
+                orderStatus = "Cancelled";
+            else
+                orderStatus = "Partial";
+
+            await conn.ExecuteAsync(
+                "UPDATE orders SET order_status=@s WHERE order_id=@id",
+                new { s = orderStatus, id = orderId }, tx);
+
+            // Set closed_at when all items are delivered
+            if (orderStatus == "Delivered")
+                await conn.ExecuteAsync(
+                    "UPDATE orders SET closed_at=NOW() WHERE order_id=@id AND closed_at IS NULL",
+                    new { id = orderId }, tx);
+
+            await tx.CommitAsync();
+        }
+        catch { await tx.RollbackAsync(); throw; }
+    }
+
+    // Legacy: updates ALL items in an order to the same status (kept for backward compat)
     public async Task UpdateStatusAsync(int orderId, string status, string? changedBy = null)
     {
         using var conn = _db.CreateConnection();
@@ -55,10 +130,19 @@ public class OrderService
                 "UPDATE orders SET order_status=@s WHERE order_id=@id",
                 new { s = status, id = orderId }, tx);
 
+            await conn.ExecuteAsync(
+                "UPDATE order_items SET item_status=@s WHERE order_id=@id",
+                new { s = status, id = orderId }, tx);
+
             await conn.ExecuteAsync(@"
                 INSERT INTO order_status_history(order_id, status, changed_by)
                 VALUES(@id, @s, NULLIF(@by, ''))",
                 new { id = orderId, s = status, by = changedBy ?? string.Empty }, tx);
+
+            if (status == "Delivered")
+                await conn.ExecuteAsync(
+                    "UPDATE orders SET closed_at=NOW() WHERE order_id=@id AND closed_at IS NULL",
+                    new { id = orderId }, tx);
 
             await tx.CommitAsync();
         }
@@ -69,12 +153,186 @@ public class OrderService
     {
         using var conn = _db.CreateConnection();
         var r = await conn.QueryAsync<OrderStatusHistory>(@"
-            SELECT history_id AS HistoryId, order_id AS OrderId, status AS Status,
+            SELECT history_id AS HistoryId, order_id AS OrderId,
+                   order_item_id AS OrderItemId, status AS Status,
                    changed_at AS ChangedAt, changed_by AS ChangedBy
             FROM order_status_history
             WHERE order_id=@id
             ORDER BY changed_at ASC, history_id ASC", new { id = orderId });
         return r.ToList();
+    }
+
+    public async Task<List<OrderStatusHistory>> GetItemStatusHistoryAsync(int orderItemId)
+    {
+        using var conn = _db.CreateConnection();
+        var r = await conn.QueryAsync<OrderStatusHistory>(@"
+            SELECT history_id AS HistoryId, order_id AS OrderId,
+                   order_item_id AS OrderItemId, status AS Status,
+                   changed_at AS ChangedAt, changed_by AS ChangedBy
+            FROM order_status_history
+            WHERE order_item_id=@id
+            ORDER BY changed_at ASC, history_id ASC", new { id = orderItemId });
+        return r.ToList();
+    }
+
+    // Add a remark to an order item (trial observations, fixing notes, etc.)
+    public async Task AddRemarkAsync(int orderId, int orderItemId, string text,
+        string? remarkType = null, string? createdBy = null)
+    {
+        using var conn = _db.CreateConnection();
+        await conn.ExecuteAsync(@"
+            INSERT INTO order_item_remarks(order_id, order_item_id, remark_text, remark_type, created_by)
+            VALUES(@oid, @iid, @txt, @rt, NULLIF(@by, ''))",
+            new { oid = orderId, iid = orderItemId, txt = text,
+                  rt = remarkType ?? (object)DBNull.Value,
+                  by = createdBy ?? string.Empty });
+    }
+
+    public async Task<List<OrderItemRemark>> GetRemarksAsync(int orderItemId)
+    {
+        using var conn = _db.CreateConnection();
+        var r = await conn.QueryAsync<OrderItemRemark>(@"
+            SELECT remark_id AS RemarkId, order_id AS OrderId, order_item_id AS OrderItemId,
+                   remark_text AS RemarkText, remark_type AS RemarkType,
+                   created_at AS CreatedAt, created_by AS CreatedBy
+            FROM order_item_remarks
+            WHERE order_item_id=@id
+            ORDER BY created_at ASC", new { id = orderItemId });
+        return r.ToList();
+    }
+
+    public async Task<List<OrderItemRemark>> GetOrderRemarksAsync(int orderId)
+    {
+        using var conn = _db.CreateConnection();
+        var r = await conn.QueryAsync<OrderItemRemark>(@"
+            SELECT remark_id AS RemarkId, order_id AS OrderId, order_item_id AS OrderItemId,
+                   remark_text AS RemarkText, remark_type AS RemarkType,
+                   created_at AS CreatedAt, created_by AS CreatedBy
+            FROM order_item_remarks
+            WHERE order_id=@id
+            ORDER BY created_at ASC", new { id = orderId });
+        return r.ToList();
+    }
+
+    // Get orders where payment is overdue (closed > 2 days ago with unpaid balance)
+    public async Task<List<Order>> GetOverduePaymentsAsync()
+    {
+        using var conn = _db.CreateConnection();
+        var r = await conn.QueryAsync<Order>(@"
+            SELECT o.order_id AS OrderId, o.invoice_id AS InvoiceId,
+                   o.customerid AS CustomerId, o.customername AS CustomerName,
+                   o.outlet_id AS OutletId, ol.outlet_name AS OutletName,
+                   o.order_status AS OrderStatus, o.trial_date AS TrialDate,
+                   o.delivery_date AS DeliveryDate, o.order_notes AS OrderNotes,
+                   o.created_at AS CreatedAt, o.closed_at AS ClosedAt
+            FROM orders o
+            LEFT JOIN outlets ol ON o.outlet_id=ol.outlet_id
+            LEFT JOIN invoices i ON o.invoice_id=i.invoice_id
+            WHERE o.closed_at IS NOT NULL
+              AND DATEDIFF(CURDATE(), o.closed_at) > 2
+              AND i.balance > 0
+              AND i.is_void = 0
+            ORDER BY o.closed_at ASC");
+        return r.ToList();
+    }
+
+    // Get garment type summary for dashboard
+    public async Task<List<GarmentTypeSummary>> GetGarmentTypeSummaryAsync()
+    {
+        using var conn = _db.CreateConnection();
+        var r = await conn.QueryAsync<GarmentTypeSummary>(@"
+            SELECT IFNULL(oi.garment_type, 'Unknown') AS GarmentType,
+                   SUM(oi.quantity) AS TotalOrdered,
+                   SUM(CASE WHEN oi.item_status='Delivered' THEN oi.quantity ELSE 0 END) AS Delivered,
+                   SUM(CASE WHEN oi.item_status IN ('In Progress','Arrived at Factory') THEN oi.quantity ELSE 0 END) AS InProgress,
+                   SUM(CASE WHEN oi.item_status='Resent for Fixing' THEN oi.quantity ELSE 0 END) AS Returned,
+                   SUM(CASE WHEN oi.item_status='Resent for Fixing' THEN oi.quantity ELSE 0 END) AS Altered,
+                   SUM(CASE WHEN oi.item_status='Trial Done' THEN oi.quantity ELSE 0 END) AS TrialDone
+            FROM order_items oi
+            WHERE oi.garment_type IS NOT NULL
+            GROUP BY oi.garment_type
+            ORDER BY TotalOrdered DESC");
+        return r.ToList();
+    }
+
+    // Outsource settings CRUD
+    public async Task<List<OutsourceSetting>> GetOutsourceSettingsAsync()
+    {
+        using var conn = _db.CreateConnection();
+        var r = await conn.QueryAsync<OutsourceSetting>(@"
+            SELECT id AS Id, garment_type AS GarmentType, is_active AS IsActive,
+                   created_at AS CreatedAt
+            FROM outsource_settings ORDER BY garment_type");
+        return r.ToList();
+    }
+
+    public async Task AddOutsourceSettingAsync(string garmentType)
+    {
+        using var conn = _db.CreateConnection();
+        await conn.ExecuteAsync(
+            "INSERT INTO outsource_settings(garment_type) VALUES(@gt)",
+            new { gt = garmentType });
+    }
+
+    public async Task RemoveOutsourceSettingAsync(int id)
+    {
+        using var conn = _db.CreateConnection();
+        await conn.ExecuteAsync(
+            "UPDATE outsource_settings SET is_active=0 WHERE id=@id",
+            new { id });
+    }
+
+    public async Task UpdateOutsourceVendorAsync(int orderItemId, string vendor)
+    {
+        using var conn = _db.CreateConnection();
+        await conn.ExecuteAsync(
+            "UPDATE order_items SET outsource_vendor=@v WHERE order_item_id=@id",
+            new { v = vendor, id = orderItemId });
+    }
+
+    // Get items sent to factory (for factory opening dialog)
+    public async Task<List<Order>> GetSentToFactoryAsync()
+    {
+        using var conn = _db.CreateConnection();
+        var orders = (await conn.QueryAsync<Order>(@"
+            SELECT DISTINCT o.order_id AS OrderId, o.invoice_id AS InvoiceId,
+                   o.customerid AS CustomerId, o.customername AS CustomerName,
+                   o.outlet_id AS OutletId, ol.outlet_name AS OutletName,
+                   o.order_status AS OrderStatus, o.trial_date AS TrialDate,
+                   o.delivery_date AS DeliveryDate, o.order_notes AS OrderNotes,
+                   o.created_at AS CreatedAt
+            FROM orders o
+            LEFT JOIN outlets ol ON o.outlet_id=ol.outlet_id
+            INNER JOIN order_items oi ON o.order_id=oi.order_id
+            WHERE oi.item_status = 'Sent to Factory'
+            ORDER BY oi.sent_to_factory_at ASC")).ToList();
+
+        if (orders.Any())
+        {
+            var ids = orders.Select(o => o.OrderId).ToList();
+            var allItems = (await conn.QueryAsync<OrderItem>(@"
+                SELECT oi.order_item_id AS OrderItemId, oi.order_id AS OrderId,
+                       oi.pro_id AS ProId, oi.product_name AS ProductName,
+                       IFNULL(p.pro_cat, '') AS ProCat,
+                       oi.quantity AS Quantity, oi.item_notes AS ItemNotes,
+                       IFNULL(oi.item_status, 'Pending') AS ItemStatus,
+                       oi.garment_type AS GarmentType,
+                       IFNULL(oi.is_outsourced, 0) AS IsOutsourced,
+                       oi.outsource_vendor AS OutsourceVendor,
+                       oi.sent_to_factory_at AS SentToFactoryAt,
+                       oi.factory_accepted_at AS FactoryAcceptedAt,
+                       oi.sent_to_shop_at AS SentToShopAt
+                FROM order_items oi
+                LEFT JOIN products p ON oi.pro_id = p.pro_id
+                WHERE oi.order_id IN @ids AND oi.item_status = 'Sent to Factory'",
+                new { ids })).ToList();
+
+            var map = allItems.GroupBy(i => i.OrderId).ToDictionary(g => g.Key, g => g.ToList());
+            foreach (var o in orders)
+                o.Items = map.TryGetValue(o.OrderId, out var items) ? items : new();
+        }
+
+        return orders;
     }
 
     // Loads all orders with their items pre-populated (for Orders page)
@@ -88,7 +346,7 @@ public class OrderService
                    o.outlet_id AS OutletId, ol.outlet_name AS OutletName,
                    o.order_status AS OrderStatus, o.trial_date AS TrialDate,
                    o.delivery_date AS DeliveryDate, o.order_notes AS OrderNotes,
-                   o.created_at AS CreatedAt
+                   o.created_at AS CreatedAt, o.closed_at AS ClosedAt
             FROM orders o
             LEFT JOIN outlets ol ON o.outlet_id = ol.outlet_id
             ORDER BY o.created_at DESC, o.order_id DESC")).ToList();
@@ -100,7 +358,14 @@ public class OrderService
             SELECT oi.order_item_id AS OrderItemId, oi.order_id AS OrderId,
                    oi.pro_id AS ProId, oi.product_name AS ProductName,
                    IFNULL(p.pro_cat, '') AS ProCat,
-                   oi.quantity AS Quantity, oi.item_notes AS ItemNotes
+                   oi.quantity AS Quantity, oi.item_notes AS ItemNotes,
+                   IFNULL(oi.item_status, 'Pending') AS ItemStatus,
+                   oi.garment_type AS GarmentType,
+                   IFNULL(oi.is_outsourced, 0) AS IsOutsourced,
+                   oi.outsource_vendor AS OutsourceVendor,
+                   oi.sent_to_factory_at AS SentToFactoryAt,
+                   oi.factory_accepted_at AS FactoryAcceptedAt,
+                   oi.sent_to_shop_at AS SentToShopAt
             FROM order_items oi
             LEFT JOIN products p ON oi.pro_id = p.pro_id
             WHERE oi.order_id IN @ids",
@@ -314,6 +579,7 @@ public class SupplierService
             await conn.ExecuteAsync(@"
                 UPDATE vendors
                 SET total_amount_paid = total_amount_paid + @paid,
+                    balance = GREATEST(0, total_amount_due - (total_amount_paid + @paid)),
                     last_payment_date = @date
                 WHERE vendor_id = @vid",
                 new { paid = p.AmountPaid, date = p.PaymentDate, vid = p.VendorId }, tx);

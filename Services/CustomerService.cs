@@ -217,6 +217,40 @@ public class CustomerService
         catch { await tx.RollbackAsync(); throw; }
     }
 
+    public async Task VoidPaymentAsync(int cpId)
+    {
+        using var conn = _db.CreateConnection();
+        await conn.OpenAsync();
+        using var tx = await conn.BeginTransactionAsync();
+        try
+        {
+            var payment = await conn.QueryFirstOrDefaultAsync<dynamic>(
+                "SELECT cp_id, customerid, invoice_id, amount_received FROM customer_payments WHERE cp_id=@id",
+                new { id = cpId }, tx);
+            if (payment == null) throw new ArgumentException("Payment not found.");
+
+            decimal amount = (decimal)payment.amount_received;
+            int? invoiceId = (int?)payment.invoice_id;
+
+            if (invoiceId.HasValue)
+            {
+                await conn.ExecuteAsync(@"
+                    UPDATE invoices
+                    SET amount_payed = GREATEST(0, amount_payed - @amt),
+                        balance      = balance + @amt
+                    WHERE invoice_id = @iid AND is_void = 0",
+                    new { amt = amount, iid = invoiceId.Value }, tx);
+            }
+
+            await conn.ExecuteAsync(
+                "DELETE FROM customer_payments WHERE cp_id=@id",
+                new { id = cpId }, tx);
+
+            await tx.CommitAsync();
+        }
+        catch { await tx.RollbackAsync(); throw; }
+    }
+
     record OpenInvoiceRow(int InvoiceId, decimal Balance);
 
     static string? SanitizePhone(string? phone)

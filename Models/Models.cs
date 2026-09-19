@@ -128,7 +128,8 @@ public class CartItem
     public decimal Cost { get; set; }
     public int Quantity { get; set; } = 1;
     public string? Notes { get; set; }
-    public string? Category { get; set; }   // populated from Product.ProCat at point of sale
+    public string? Category { get; set; }
+    public string? GarmentType { get; set; }
     public decimal Total => Price * Quantity;
     public decimal Profit => (Price - Cost) * Quantity;
 }
@@ -189,23 +190,37 @@ public class Order
     public DateTime? DeliveryDate { get; set; }
     public string? OrderNotes { get; set; }
     public DateTime CreatedAt { get; set; }
+    public DateTime? ClosedAt { get; set; }
     public List<OrderItem> Items { get; set; } = new();
 
-    // Computed helpers — populated after items are loaded
     public string ItemsSummary =>
         Items.Any()
             ? string.Join(", ", Items.Select(i => $"{i.ProductName} ×{i.Quantity}"))
             : "—";
 
-    // Orders page only ever shows orders whose item category is exactly "Unstitched"
     public bool HasUnstitched =>
         Items.Any(i => string.Equals(i.ProCat, "Unstitched", StringComparison.OrdinalIgnoreCase));
+
+    // Computed order-level status from per-item statuses
+    public string ComputedStatus
+    {
+        get
+        {
+            if (!Items.Any()) return OrderStatus;
+            var statuses = Items.Select(i => i.ItemStatus).Distinct().ToList();
+            if (statuses.Count == 1) return statuses[0];
+            if (statuses.All(s => s == "Delivered")) return "Delivered";
+            if (statuses.All(s => s == "Cancelled")) return "Cancelled";
+            return "Partial";
+        }
+    }
 }
 
 public class OrderStatusHistory
 {
     public int HistoryId { get; set; }
     public int OrderId { get; set; }
+    public int? OrderItemId { get; set; }
     public string Status { get; set; } = "";
     public DateTime ChangedAt { get; set; }
     public string? ChangedBy { get; set; }
@@ -220,6 +235,13 @@ public class OrderItem
     public string? ProCat { get; set; }
     public int Quantity { get; set; } = 1;
     public string? ItemNotes { get; set; }
+    public string ItemStatus { get; set; } = "Pending";
+    public string? GarmentType { get; set; }
+    public bool IsOutsourced { get; set; }
+    public string? OutsourceVendor { get; set; }
+    public DateTime? SentToFactoryAt { get; set; }
+    public DateTime? FactoryAcceptedAt { get; set; }
+    public DateTime? SentToShopAt { get; set; }
 }
 
 public class Expense
@@ -469,6 +491,36 @@ public class VendorPurchase
     public DateTime PurchaseDate { get; set; } = DateTime.Today;
     public string? Notes { get; set; }
     public string? RecordedBy { get; set; }
+}
+
+public class OrderItemRemark
+{
+    public int RemarkId { get; set; }
+    public int OrderId { get; set; }
+    public int OrderItemId { get; set; }
+    public string RemarkText { get; set; } = "";
+    public string? RemarkType { get; set; }
+    public DateTime CreatedAt { get; set; }
+    public string? CreatedBy { get; set; }
+}
+
+public class OutsourceSetting
+{
+    public int Id { get; set; }
+    public string GarmentType { get; set; } = "";
+    public bool IsActive { get; set; } = true;
+    public DateTime CreatedAt { get; set; }
+}
+
+public class GarmentTypeSummary
+{
+    public string GarmentType { get; set; } = "";
+    public int TotalOrdered { get; set; }
+    public int Delivered { get; set; }
+    public int InProgress { get; set; }
+    public int Returned { get; set; }
+    public int Altered { get; set; }
+    public int TrialDone { get; set; }
 }
 
 public class DailyReportData
