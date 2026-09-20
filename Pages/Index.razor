@@ -84,9 +84,9 @@
             <div class="bar-chart">
                 @foreach (var s in MonthlySales)
                 {
-                    var h = maxVal > 0 ? (int)(s.GrossRevenue / maxVal * 100) : 4;
+                    var h = maxVal > 0 ? (int)(s.GrossRevenue / maxVal * 180) : 4;
                     <div class="bar-col" title="Day @(s.SaleDay): Rs. @s.GrossRevenue.ToString("N0")">
-                        <div class="bar" style="height:@(h)%"></div>
+                        <div class="bar" style="height:@(h)px"></div>
                         <span class="bar-label">@s.SaleDay</span>
                     </div>
                 }

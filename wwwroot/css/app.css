@@ -393,9 +393,10 @@ textarea.form-control{resize:vertical;min-height:70px}
 .alert-error{background:var(--rust-tint);color:var(--rust);border:1px solid var(--rust)}
 
 /* ── BAR CHART ── */
-.bar-chart{display:flex;align-items:flex-end;gap:3px;height:120px;padding:0 4px}
-.bar-col{flex:1;display:flex;flex-direction:column;align-items:center;gap:3px;min-width:0}
-.bar{width:100%;background:var(--green);border-radius:4px 4px 0 0;min-height:3px;transition:height .3s ease}
+.bar-chart{display:flex;align-items:flex-end;gap:3px;height:200px;padding:0 4px}
+.bar-col{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;gap:2px;min-width:0;cursor:pointer}
+.bar-col:hover .bar{background:var(--gold)}
+.bar{width:100%;background:var(--green);border-radius:4px 4px 0 0;min-height:3px;transition:height .3s ease, background .2s}
 .bar-label{font-size:9px;color:var(--ink-faint)}
 
 /* ── MODALS ── */
@@ -463,7 +464,77 @@ textarea.form-control{resize:vertical;min-height:70px}
 /* ── DASHBOARD CHARTS ROW ── */
 .dash-charts{display:grid;grid-template-columns:2fr 1fr;gap:18px;margin-bottom:18px}
 
-/* ── MEASURE FIELD (MeasureField.razor component) ── */
+/* ── MEASUREMENT GROUPS (Gaz artifact style) ── */
+.measure-groups{display:flex;flex-direction:column;gap:18px}
+.measure-group{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius-m);overflow:hidden;box-shadow:var(--shadow-1)}
+.mg-head{
+  display:flex;justify-content:space-between;align-items:center;padding:15px 18px;
+  border-bottom:1px solid var(--border);background:var(--surface-2);gap:12px;flex-wrap:wrap;
+}
+.mg-head h4{font-size:15px;font-family:var(--font-ui);font-weight:800;color:var(--ink)}
+.mg-head .mg-sub{font-size:11.5px;color:var(--ink-muted)}
+.mg-body{padding:18px;display:grid;grid-template-columns:repeat(4,1fr);gap:16px 18px}
+.mg-section-label{
+  grid-column:1/-1;font-size:11.5px;font-weight:800;color:var(--gold-deep);
+  text-transform:uppercase;letter-spacing:.6px;padding-bottom:6px;
+  border-bottom:1px solid var(--border);margin-top:4px;
+}
+.mfield{border-bottom:1px dotted var(--border2);padding-bottom:9px}
+.mfield .mf-label{font-size:11.5px;color:var(--ink-muted);font-weight:600}
+.mfield input{
+  border:none;background:transparent;font-size:16px;font-weight:800;
+  font-family:var(--font-display);color:var(--ink);outline:none;
+  padding:2px 0;width:100%;margin-top:3px;
+}
+.mfield input::placeholder{color:var(--ink-faint);font-weight:400;font-size:13px}
+.mfield input:focus{color:var(--green)}
+.mg-notes{padding:0 18px 14px}
+.mg-notes label{font-size:11.5px;color:var(--ink-muted);font-weight:700;display:block;margin-bottom:6px}
+.mg-notes textarea{
+  width:100%;background:var(--surface-2);border:1px solid var(--border);
+  border-radius:8px;padding:9px 12px;font-size:13px;color:var(--ink);
+  resize:vertical;min-height:50px;font-family:var(--font-ui);outline:none;
+}
+.mg-notes textarea:focus{border-color:var(--green)}
+.mg-actions{padding:0 18px 18px;display:flex;gap:10px;align-items:center;justify-content:space-between}
+
+/* ── SCAN UPLOAD (themed) ── */
+.scan-upload{
+  margin:0 18px 14px;padding:14px 16px;
+  background:var(--surface-2);border:1px dashed var(--border2);border-radius:var(--radius-s);
+}
+.scan-upload .scan-label{
+  font-size:11px;font-weight:700;color:var(--ink-faint);text-transform:uppercase;
+  letter-spacing:.5px;margin-bottom:8px;display:flex;align-items:center;gap:6px;
+}
+.scan-upload .scan-preview{display:flex;align-items:center;gap:14px;flex-wrap:wrap}
+.scan-upload .scan-preview img{
+  max-width:140px;max-height:100px;border-radius:var(--radius-s);
+  border:1px solid var(--border);object-fit:cover;
+}
+.scan-upload .scan-meta{font-size:12px;color:var(--ink-muted)}
+.scan-upload .scan-meta .scan-filename{color:var(--ink);font-weight:600}
+.scan-upload .scan-meta .scan-date{font-size:11px;color:var(--ink-faint);margin-top:2px}
+.scan-upload .scan-actions{margin-left:auto;display:flex;gap:6px;align-items:center}
+.scan-upload .scan-hint{font-size:11px;color:var(--ink-faint);margin-top:6px}
+.scan-upload .scan-error{color:var(--rust);font-size:11px;margin-top:6px}
+
+/* ── CUSTOMER PROFILE HEADER (Gaz artifact style) ── */
+.cust-profile-header{
+  display:flex;gap:16px;align-items:center;
+  padding:16px 18px;background:var(--surface-2);border-bottom:1px solid var(--border);
+}
+.cust-avatar{
+  width:48px;height:48px;border-radius:50%;
+  background:var(--green-tint);color:var(--green);
+  display:flex;align-items:center;justify-content:center;
+  font-size:17px;font-weight:800;flex-shrink:0;
+}
+.cust-profile-header .cust-info{display:flex;flex-direction:column;gap:2px;min-width:0}
+.cust-profile-header .cust-name{font-family:var(--font-display);font-size:17px;font-weight:700;color:var(--ink)}
+.cust-profile-header .cust-meta{font-size:12px;color:var(--ink-muted);display:flex;gap:12px;flex-wrap:wrap}
+
+/* ── MEASURE FIELD (legacy, keep for backwards compat) ── */
 .measure-field{
   background:var(--surface-2);border:1px solid var(--border);border-radius:8px;
   padding:8px 10px;display:flex;flex-direction:column;gap:3px;
@@ -488,6 +559,7 @@ textarea.form-control{resize:vertical;min-height:70px}
   .logged-in-user{padding:8px 4px;justify-content:center}
   .stat-grid{grid-template-columns:repeat(2,1fr)}
   .form-row.cols-3,.form-row.cols-4{grid-template-columns:1fr 1fr}
+  .mg-body{grid-template-columns:repeat(2,1fr)}
   .pos-layout{grid-template-columns:1fr;height:auto}
   .pos-right{overflow-y:unset}
   .cart-table{max-height:300px}
@@ -524,6 +596,8 @@ textarea.form-control{resize:vertical;min-height:70px}
   .stat-value{font-size:18px}
   .stat-label{font-size:10px}
   .form-row.cols-2,.form-row.cols-3,.form-row.cols-4{grid-template-columns:1fr}
+  .mg-body{grid-template-columns:1fr 1fr}
+  .scan-upload{margin:0 12px 10px}
   .split-layout,.split-layout.narrow,.split-layout.wide{grid-template-columns:1fr}
   .pos-layout{grid-template-columns:1fr;height:auto;gap:10px}
   .cart-table{max-height:220px;overflow-y:auto}
