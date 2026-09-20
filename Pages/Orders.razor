@@ -5,12 +5,12 @@
 @inject AuthService AuthSvc
 @inject IJSRuntime JS
 
-<div class="page-header"><h1>📦 Orders</h1><p>Tailoring / stitching orders only — items in the "Unstitched" category</p></div>
+<div class="page-header"><h1>Orders</h1><p>Tailoring and service orders — per-item status tracking</p></div>
 @if (!string.IsNullOrEmpty(Msg)) { <div class="alert @(IsErr?"alert-error":"alert-success")">@Msg</div> }
 
 <div class="tab-bar" style="flex-wrap:wrap">
     <button class="tab-btn @(StatusFilter==""?"active":"")" @onclick="() => SetStatusFilter(string.Empty)">All</button>
-    @foreach (var s in Statuses)
+    @foreach (var s in TabStatuses)
     {
         var st = s;
         <button class="tab-btn @(StatusFilter==st?"active":"")" @onclick="() => SetStatusFilter(st)">@st</button>
@@ -27,7 +27,7 @@
             <option value="">All Outlets</option>
             @foreach (var o in Outlets) { <option value="@o.OutletName">@o.OutletName</option> }
         </select>
-        <button class="btn-print" @onclick='() => JS.InvokeVoidAsync("printReport","ordersPrintArea")'>🖨️ Print List</button>
+        <button class="btn-print" @onclick='() => JS.InvokeVoidAsync("printReport","ordersPrintArea")'>Print List</button>
     </div>
 </div>
 
@@ -68,7 +68,7 @@
                             {
                                 <select class="form-control" style="width:140px;padding:4px 6px;font-size:12px;display:inline-block;margin-left:4px"
                                         @onchange="e => UpdateStatus(o.OrderId, e.Value?.ToString() ?? o.OrderStatus)">
-                                    @foreach (var s in Statuses)
+                                    @foreach (var s in DropdownStatuses)
                                     {
                                         <option value="@s" selected="@(s == o.OrderStatus)">@s</option>
                                     }
@@ -105,15 +105,93 @@
                     }
                 </div>
 
-                @* ── Items ── *@
-                <div class="section-divider">Items Ordered</div>
+                @* ── Items with per-item tracking ── *@
+                <div class="section-divider">Items</div>
                 @foreach (var item in SelItems)
                 {
-                    <div style="display:flex;justify-content:space-between;padding:7px 0;border-bottom:1px solid var(--border);font-size:13px">
-                        <span>@item.ProductName</span>
-                        <span style="color:var(--gold)">×@(item.Quantity)</span>
+                    <div style="padding:10px;margin-bottom:8px;background:var(--surface-2);border:1px solid var(--border);border-radius:8px">
+                        <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:4px">
+                            <div>
+                                <span style="font-weight:500">@item.ProductName</span>
+                                <span style="color:var(--gold);margin-left:6px">x@item.Quantity</span>
+                                @if (!string.IsNullOrEmpty(item.GarmentType))
+                                {
+                                    <span class="badge badge-info" style="margin-left:6px;font-size:10px">@item.GarmentType</span>
+                                }
+                                @if (item.IsOutsourced)
+                                {
+                                    <span class="badge badge-slate" style="margin-left:4px;font-size:10px">Outsourced</span>
+                                }
+                            </div>
+                            <div>@StatusBadge(item.ItemStatus)</div>
+                        </div>
+                        @if (!string.IsNullOrEmpty(item.ItemNotes))
+                        {
+                            <div style="font-size:11px;color:var(--ink-faint);margin-top:4px">@item.ItemNotes</div>
+                        }
+
+                        <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:8px">
+                            @if (item.ItemStatus == "Pending")
+                            {
+                                <button class="btn btn-primary btn-sm" @onclick="() => SendToFactory(item)">Send to Factory</button>
+                            }
+                            else if (item.ItemStatus == "Sent for Trial")
+                            {
+                                <button class="btn btn-primary btn-sm" @onclick="() => StartTrialDone(item)">Mark Trial Done</button>
+                            }
+                            else if (item.ItemStatus == "Sent to Shop")
+                            {
+                                <button class="btn btn-primary btn-sm" @onclick='() => MarkItemStatus(item, "Received")'>Mark Received</button>
+                            }
+                            else if (item.ItemStatus == "Received")
+                            {
+                                <button class="btn btn-success btn-sm" @onclick='() => MarkItemStatus(item, "Delivered")'>Mark Delivered</button>
+                            }
+                            @if (item.ItemStatus is not ("Pending" or "Delivered" or "Cancelled"))
+                            {
+                                <button class="btn btn-ghost btn-sm" style="color:var(--rust)" @onclick="() => StartResend(item)">Resend for Fixing</button>
+                            }
+                            <button class="btn btn-ghost btn-sm" @onclick="() => ToggleRemarks(item)">
+                                Remarks@(RemarkCounts.TryGetValue(item.OrderItemId, out var rc) && rc > 0 ? $" ({rc})" : "")
+                            </button>
+                        </div>
+
+                        @if (RemarkItemId == item.OrderItemId)
+                        {
+                            <div style="margin-top:8px;display:flex;gap:6px">
+                                <input class="form-control" placeholder="@RemarkPlaceholder" style="flex:1;font-size:12px" @bind="RemarkText" @onkeydown="HandleRemarkKey" />
+                                <button class="btn btn-primary btn-sm" @onclick="SubmitRemarkAction" disabled="@string.IsNullOrWhiteSpace(RemarkText)">Confirm</button>
+                                <button class="btn btn-ghost btn-sm" @onclick="CancelRemarkAction">Cancel</button>
+                            </div>
+                        }
+
+                        @if (ViewRemarksItem == item.OrderItemId)
+                        {
+                            <div style="margin-top:8px">
+                                @if (ItemRemarks.Any())
+                                {
+                                    <div style="max-height:140px;overflow-y:auto">
+                                        @foreach (var remark in ItemRemarks)
+                                        {
+                                            <div style="padding:5px 8px;margin-bottom:4px;background:var(--surface-1);border-radius:4px;font-size:11px">
+                                                <span class="badge @(remark.RemarkType == "trial" ? "badge-purple" : remark.RemarkType == "fixing" ? "badge-danger" : "badge-info")" style="font-size:9px">@(remark.RemarkType ?? "note")</span>
+                                                <span style="margin-left:4px">@remark.RemarkText</span>
+                                                <span style="color:var(--ink-faint);margin-left:4px">— @(remark.CreatedBy ?? "—"), @remark.CreatedAt.ToString("dd MMM, hh:mm tt")</span>
+                                            </div>
+                                        }
+                                    </div>
+                                }
+                                else
+                                {
+                                    <p style="font-size:11px;color:var(--ink-faint)">No remarks yet.</p>
+                                }
+                                <div style="display:flex;gap:6px;margin-top:6px">
+                                    <input class="form-control" placeholder="Add a remark..." style="flex:1;font-size:12px" @bind="NewRemarkText" @onkeydown="HandleNewRemarkKey" />
+                                    <button class="btn btn-primary btn-sm" @onclick="AddGeneralRemark" disabled="@string.IsNullOrWhiteSpace(NewRemarkText)">Add</button>
+                                </div>
+                            </div>
+                        }
                     </div>
-                    @if (!string.IsNullOrEmpty(item.ItemNotes)) { <div style="font-size:11px;color:var(--ink-faint);padding-bottom:4px">@item.ItemNotes</div> }
                 }
                 @if (!SelItems.Any()) { <p style="color:var(--ink-faint);font-size:13px">No items recorded.</p> }
 
@@ -147,7 +225,7 @@
                                 <input type="checkbox"
                                        checked="@SelectedMeasurements.Contains(m)"
                                        @onchange="e => ToggleMeasurement(m, (bool)(e.Value ?? false))" />
-                                @m @(Scans.TryGetValue(m, out var sc) && sc != null ? "📎" : "")
+                                @m @(Scans.TryGetValue(m, out var sc) && sc != null ? "(scan)" : "")
                             </label>
                         }
                     </div>
@@ -157,13 +235,13 @@
                     }
                     else
                     {
-                        <p style="color:var(--ink-muted);font-size:11px;margin-top:6px">📎 = a scanned size form is on file and will be printed instead of typed values.</p>
+                        <p style="color:var(--ink-muted);font-size:11px;margin-top:6px">(scan) = a scanned size form is on file and will be printed instead of typed values.</p>
                     }
                 }
             </div>
             <div class="modal-footer" style="display:flex;gap:8px;justify-content:flex-end">
                 <button class="btn btn-ghost" @onclick="CloseOrder">Close</button>
-                <button class="btn-print" @onclick="PrintOrderSlip">🖨️ Print Order Slip</button>
+                <button class="btn-print" @onclick="PrintOrderSlip">Print Order Slip</button>
             </div>
         </div>
     </div>
@@ -178,7 +256,8 @@
     string Search = "", OutletFilter = "", StatusFilter = "", Msg = "";
     bool IsErr;
 
-    readonly string[] Statuses = { "Pending", "In Progress", "Trial Awaited", "Trial Done", "Received", "Delivered", "Cancelled" };
+    readonly string[] TabStatuses = { "Pending", "Sent to Factory", "In Progress", "Sent for Trial", "Trial Done", "Sent to Shop", "Received", "Delivered", "Partial", "Cancelled" };
+    readonly string[] DropdownStatuses = { "Pending", "In Progress", "Trial Awaited", "Trial Done", "Received", "Delivered", "Cancelled" };
 
     static readonly string[] GarmentTypes = { "Shirt", "Pant", "Waistcoat", "Shalwar Kameez", "Coat / Sherwani", "2-Piece Suit" };
 
@@ -214,14 +293,22 @@
     {
         var cls = status switch
         {
-            "Pending"       => "badge-warning",
-            "In Progress"   => "badge-info",
-            "Trial Awaited" => "badge-purple",
-            "Trial Done"    => "badge-teal",
-            "Received"      => "badge-slate",
-            "Delivered"     => "badge-success",
-            "Cancelled"     => "badge-danger",
-            _               => "badge-info"
+            "Pending"            => "badge-warning",
+            "Sent to Factory"    => "badge-info",
+            "Arrived at Factory" => "badge-info",
+            "In Progress"        => "badge-info",
+            "Sent for Trial"     => "badge-purple",
+            "Trial Awaited"      => "badge-purple",
+            "Trial Done"         => "badge-teal",
+            "Sent Back"          => "badge-warning",
+            "Completed"          => "badge-success",
+            "Sent to Shop"       => "badge-success",
+            "Received"           => "badge-slate",
+            "Delivered"          => "badge-success",
+            "Resent for Fixing"  => "badge-danger",
+            "Partial"            => "badge-warning",
+            "Cancelled"          => "badge-danger",
+            _                    => "badge-info"
         };
         builder.OpenElement(0, "span");
         builder.AddAttribute(1, "class", $"badge {cls}");
@@ -234,6 +321,14 @@
         SelOrder = o;
         SelItems = await OrderSvc.GetItemsAsync(o.OrderId);
         History = await OrderSvc.GetStatusHistoryAsync(o.OrderId);
+
+        RemarkCounts.Clear();
+        var allRemarks = await OrderSvc.GetOrderRemarksAsync(o.OrderId);
+        foreach (var group in allRemarks.GroupBy(r => r.OrderItemId))
+            RemarkCounts[group.Key] = group.Count();
+        RemarkItemId = null; ViewRemarksItem = null; ItemRemarks.Clear();
+        RemarkText = ""; NewRemarkText = "";
+
         AvailableMeasurements.Clear();
         SelectedMeasurements.Clear();
         Scans.Clear();
@@ -269,6 +364,9 @@
         SelOrder = null;
         SelItems.Clear();
         History.Clear();
+        RemarkCounts.Clear();
+        RemarkItemId = null; ViewRemarksItem = null;
+        ItemRemarks.Clear(); RemarkText = ""; NewRemarkText = "";
         AvailableMeasurements.Clear();
         SelectedMeasurements.Clear();
         Scans.Clear();
@@ -388,5 +486,137 @@
             Msg = $"Order #{id} → {status}."; IsErr = false; ApplyFilter();
         }
         catch { Msg = "Something went wrong. Please try again."; IsErr = true; }
+    }
+
+    // ── Per-item tracking ──
+    int? RemarkItemId;
+    int? ViewRemarksItem;
+    string RemarkText = "", NewRemarkText = "";
+    string RemarkPlaceholder = "";
+    string RemarkAction = "";
+    List<OrderItemRemark> ItemRemarks = new();
+    Dictionary<int, int> RemarkCounts = new();
+
+    async Task SendToFactory(OrderItem item)
+    {
+        try
+        {
+            await OrderSvc.UpdateItemStatusAsync(item.OrderItemId, "Sent to Factory", AuthSvc.LoggedInUser);
+            await RefreshOrder();
+            Msg = $"'{item.ProductName}' sent to factory."; IsErr = false;
+        }
+        catch { Msg = "Something went wrong. Please try again."; IsErr = true; }
+    }
+
+    async Task MarkItemStatus(OrderItem item, string status)
+    {
+        try
+        {
+            await OrderSvc.UpdateItemStatusAsync(item.OrderItemId, status, AuthSvc.LoggedInUser);
+            await RefreshOrder();
+            Msg = $"'{item.ProductName}' → {status}."; IsErr = false;
+        }
+        catch { Msg = "Something went wrong. Please try again."; IsErr = true; }
+    }
+
+    void StartTrialDone(OrderItem item)
+    {
+        RemarkItemId = item.OrderItemId;
+        RemarkPlaceholder = "Trial observations (required)...";
+        RemarkAction = "TrialDone";
+        RemarkText = "";
+    }
+
+    void StartResend(OrderItem item)
+    {
+        RemarkItemId = item.OrderItemId;
+        RemarkPlaceholder = "What needs fixing (required)...";
+        RemarkAction = "Resend";
+        RemarkText = "";
+    }
+
+    async Task SubmitRemarkAction()
+    {
+        if (RemarkItemId == null || SelOrder == null || string.IsNullOrWhiteSpace(RemarkText)) return;
+        var item = SelItems.FirstOrDefault(i => i.OrderItemId == RemarkItemId);
+        if (item == null) return;
+
+        try
+        {
+            string remarkType = RemarkAction == "TrialDone" ? "trial" : "fixing";
+            await OrderSvc.AddRemarkAsync(SelOrder.OrderId, item.OrderItemId, RemarkText, remarkType, AuthSvc.LoggedInUser);
+
+            string newStatus = RemarkAction == "TrialDone" ? "Trial Done" : "Resent for Fixing";
+            await OrderSvc.UpdateItemStatusAsync(item.OrderItemId, newStatus, AuthSvc.LoggedInUser);
+
+            RemarkItemId = null; RemarkText = "";
+            await RefreshOrder();
+            Msg = $"'{item.ProductName}' → {newStatus}."; IsErr = false;
+        }
+        catch { Msg = "Something went wrong. Please try again."; IsErr = true; }
+    }
+
+    void CancelRemarkAction() { RemarkItemId = null; RemarkText = ""; }
+
+    async Task HandleRemarkKey(KeyboardEventArgs e)
+    {
+        if (e.Key == "Enter" && !string.IsNullOrWhiteSpace(RemarkText)) await SubmitRemarkAction();
+    }
+
+    async Task ToggleRemarks(OrderItem item)
+    {
+        if (ViewRemarksItem == item.OrderItemId)
+        {
+            ViewRemarksItem = null;
+            ItemRemarks.Clear();
+        }
+        else
+        {
+            ViewRemarksItem = item.OrderItemId;
+            ItemRemarks = await OrderSvc.GetRemarksAsync(item.OrderItemId);
+        }
+    }
+
+    async Task AddGeneralRemark()
+    {
+        if (ViewRemarksItem == null || SelOrder == null || string.IsNullOrWhiteSpace(NewRemarkText)) return;
+        try
+        {
+            await OrderSvc.AddRemarkAsync(SelOrder.OrderId, ViewRemarksItem.Value, NewRemarkText, null, AuthSvc.LoggedInUser);
+            NewRemarkText = "";
+            ItemRemarks = await OrderSvc.GetRemarksAsync(ViewRemarksItem.Value);
+            if (RemarkCounts.ContainsKey(ViewRemarksItem.Value))
+                RemarkCounts[ViewRemarksItem.Value]++;
+            else
+                RemarkCounts[ViewRemarksItem.Value] = 1;
+        }
+        catch { Msg = "Could not save remark. Please try again."; IsErr = true; }
+    }
+
+    async Task HandleNewRemarkKey(KeyboardEventArgs e)
+    {
+        if (e.Key == "Enter" && !string.IsNullOrWhiteSpace(NewRemarkText)) await AddGeneralRemark();
+    }
+
+    async Task RefreshOrder()
+    {
+        if (SelOrder == null) return;
+        SelItems = await OrderSvc.GetItemsAsync(SelOrder.OrderId);
+        History = await OrderSvc.GetStatusHistoryAsync(SelOrder.OrderId);
+
+        var updated = AllOrders.FirstOrDefault(x => x.OrderId == SelOrder.OrderId);
+        if (updated != null) { updated.Items = SelItems; updated.OrderStatus = updated.ComputedStatus; }
+        SelOrder.Items = SelItems;
+        SelOrder.OrderStatus = SelOrder.ComputedStatus;
+
+        RemarkCounts.Clear();
+        var allRemarks = await OrderSvc.GetOrderRemarksAsync(SelOrder.OrderId);
+        foreach (var group in allRemarks.GroupBy(r => r.OrderItemId))
+            RemarkCounts[group.Key] = group.Count();
+
+        if (ViewRemarksItem != null)
+            ItemRemarks = await OrderSvc.GetRemarksAsync(ViewRemarksItem.Value);
+
+        ApplyFilter();
     }
 }

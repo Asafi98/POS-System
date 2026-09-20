@@ -199,7 +199,8 @@ public class Order
             : "—";
 
     public bool HasUnstitched =>
-        Items.Any(i => string.Equals(i.ProCat, "Unstitched", StringComparison.OrdinalIgnoreCase));
+        Items.Any(i => string.Equals(i.ProCat, "Unstitched", StringComparison.OrdinalIgnoreCase)
+                    || string.Equals(i.ProCat, "Services", StringComparison.OrdinalIgnoreCase));
 
     // Computed order-level status from per-item statuses
     public string ComputedStatus
