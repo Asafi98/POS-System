@@ -1118,6 +1118,18 @@ public class DashboardService
         return r.ToList();
     }
 
+    public async Task<Dictionary<int, decimal>> GetMonthlyExpensesAsync(int month, int year)
+    {
+        using var conn = _db.CreateConnection();
+        var r = await conn.QueryAsync<(int Day, decimal Amount)>(@"
+            SELECT DAY(expense_date) AS Day, SUM(expense_amount) AS Amount
+            FROM expenses
+            WHERE MONTH(expense_date)=@m AND YEAR(expense_date)=@y
+            GROUP BY DAY(expense_date)",
+            new { m = month, y = year });
+        return r.ToDictionary(x => x.Day, x => x.Amount);
+    }
+
     public async Task<List<TopProduct>> GetTopProductsAsync(int topN = 5)
     {
         using var conn = _db.CreateConnection();

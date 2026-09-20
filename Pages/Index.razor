@@ -66,8 +66,12 @@
 <div class="dash-charts">
     <div class="card">
         <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:14px">
-            <span class="card-title" style="margin:0">Monthly Sales</span>
-            <div style="display:flex;gap:8px">
+            <span class="card-title" style="margin:0">Sales vs Expenses</span>
+            <div style="display:flex;gap:8px;align-items:center">
+                <div style="display:flex;gap:10px;font-size:10px;margin-right:8px">
+                    <span style="display:flex;align-items:center;gap:4px"><span style="width:10px;height:10px;border-radius:2px;background:var(--green);display:inline-block"></span> Sales</span>
+                    <span style="display:flex;align-items:center;gap:4px"><span style="width:10px;height:10px;border-radius:2px;background:var(--rust);display:inline-block"></span> Expenses</span>
+                </div>
                 <select class="form-control" style="width:80px;padding:4px 8px;font-size:12px" @onchange="YearChanged">
                     @for (int y = DateTime.Today.Year; y >= DateTime.Today.Year - 3; y--)
                     { var yy = y; <option value="@yy" selected="@(yy==SelYear)">@yy</option> }
@@ -78,28 +82,44 @@
                 </select>
             </div>
         </div>
-        @if (MonthlySales.Any())
+        @{
+            var salesByDay = MonthlySales.ToDictionary(x => x.SaleDay, x => x.GrossRevenue);
+            var lastDay = (SelYear == DateTime.Today.Year && SelMonth == DateTime.Today.Month)
+                ? DateTime.Today.Day
+                : DateTime.DaysInMonth(SelYear, SelMonth);
+            var maxSale = salesByDay.Values.Any() ? salesByDay.Values.Max() : 0m;
+            var maxExp = MonthlyExpenses.Values.Any() ? MonthlyExpenses.Values.Max() : 0m;
+            var maxVal = Math.Max(maxSale, maxExp);
+        }
+        @if (maxVal > 0)
         {
-            var maxVal = MonthlySales.Max(x => x.GrossRevenue);
             <div class="bar-chart">
-                @foreach (var s in MonthlySales)
+                @for (int d = 1; d <= lastDay; d++)
                 {
-                    var h = maxVal > 0 ? (int)(s.GrossRevenue / maxVal * 180) : 4;
-                    <div class="bar-col" title="Day @(s.SaleDay): Rs. @s.GrossRevenue.ToString("N0")">
-                        <div class="bar" style="height:@(h)px"></div>
-                        <span class="bar-label">@s.SaleDay</span>
+                    var day = d;
+                    var saleAmt = salesByDay.GetValueOrDefault(day);
+                    var expAmt = MonthlyExpenses.GetValueOrDefault(day);
+                    var hs = maxVal > 0 ? (int)(saleAmt / maxVal * 160) : 0;
+                    var he = maxVal > 0 ? (int)(expAmt / maxVal * 160) : 0;
+                    <div class="bar-col" title="Day @day — Sales: Rs. @saleAmt.ToString("N0") | Expenses: Rs. @expAmt.ToString("N0")">
+                        <div class="bar-pair">
+                            <div class="bar bar-sale" style="height:@(Math.Max(hs, saleAmt > 0 ? 3 : 0))px"></div>
+                            <div class="bar bar-expense" style="height:@(Math.Max(he, expAmt > 0 ? 3 : 0))px"></div>
+                        </div>
+                        <span class="bar-label">@day</span>
                     </div>
                 }
             </div>
-            <div style="margin-top:12px;display:flex;gap:20px;font-size:12px;color:var(--ink-muted);flex-wrap:wrap">
+            <div style="margin-top:12px;display:flex;gap:18px;font-size:12px;color:var(--ink-muted);flex-wrap:wrap">
                 <span>Revenue: <strong style="color:var(--gold)">Rs. @MonthlySales.Sum(x=>x.GrossRevenue).ToString("N0")</strong></span>
+                <span>Expenses: <strong style="color:var(--rust)">Rs. @MonthlyExpenses.Values.Sum().ToString("N0")</strong></span>
                 <span>Profit: <strong style="color:var(--green)">Rs. @MonthlySales.Sum(x=>x.GrossProfit).ToString("N0")</strong></span>
                 <span>Invoices: <strong style="color:var(--blue)">@MonthlySales.Sum(x=>x.TotalInvoices)</strong></span>
             </div>
         }
         else
         {
-            <p style="color:var(--ink-faint);font-size:13px;text-align:center;padding:30px 0">No sales data for this period.</p>
+            <p style="color:var(--ink-faint);font-size:13px;text-align:center;padding:30px 0">No data for this period.</p>
         }
     </div>
 
@@ -178,13 +198,13 @@
 @code {
     DashboardStats? Stats;
     List<DailySales> MonthlySales = new();
+    Dictionary<int, decimal> MonthlyExpenses = new();
     List<TopProduct> TopProducts = new();
     List<Order> PendingOrders = new();
     int SelMonth = DateTime.Today.Month, SelYear = DateTime.Today.Year;
 
     protected override async Task OnInitializedAsync()
     {
-        // Dashboard is Admin-only — direct navigation by any other role is bounced away.
         if (AuthSvc.LoggedInRole != "Admin")
         {
             if (AuthSvc.CanAccess("/pos")) Nav.NavigateTo("/pos", forceLoad: false);
@@ -193,21 +213,24 @@
             return;
         }
 
-        Stats         = await DashSvc.GetStatsAsync();
-        MonthlySales  = await DashSvc.GetMonthlySalesAsync(SelMonth, SelYear);
-        TopProducts   = await DashSvc.GetTopProductsAsync(5);
-        PendingOrders = await OrderSvc.GetPendingAsync();
+        Stats           = await DashSvc.GetStatsAsync();
+        MonthlySales    = await DashSvc.GetMonthlySalesAsync(SelMonth, SelYear);
+        MonthlyExpenses = await DashSvc.GetMonthlyExpensesAsync(SelMonth, SelYear);
+        TopProducts     = await DashSvc.GetTopProductsAsync(5);
+        PendingOrders   = await OrderSvc.GetPendingAsync();
     }
 
     async Task MonthChanged(ChangeEventArgs e)
     {
         SelMonth = int.Parse(e.Value?.ToString() ?? "1");
-        MonthlySales = await DashSvc.GetMonthlySalesAsync(SelMonth, SelYear);
+        MonthlySales    = await DashSvc.GetMonthlySalesAsync(SelMonth, SelYear);
+        MonthlyExpenses = await DashSvc.GetMonthlyExpensesAsync(SelMonth, SelYear);
     }
 
     async Task YearChanged(ChangeEventArgs e)
     {
         SelYear = int.Parse(e.Value?.ToString() ?? DateTime.Today.Year.ToString());
-        MonthlySales = await DashSvc.GetMonthlySalesAsync(SelMonth, SelYear);
+        MonthlySales    = await DashSvc.GetMonthlySalesAsync(SelMonth, SelYear);
+        MonthlyExpenses = await DashSvc.GetMonthlyExpensesAsync(SelMonth, SelYear);
     }
 }
