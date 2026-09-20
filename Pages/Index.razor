@@ -99,11 +99,11 @@
                     var day = d;
                     var saleAmt = salesByDay.GetValueOrDefault(day);
                     var expAmt = MonthlyExpenses.GetValueOrDefault(day);
-                    var hs = maxVal > 0 ? (int)(saleAmt / maxVal * 160) : 0;
-                    var he = maxVal > 0 ? (int)(expAmt / maxVal * 160) : 0;
+                    var hs = maxSale > 0 ? (int)(saleAmt / maxSale * 150) : 0;
+                    var he = maxExp > 0 ? (int)(expAmt / maxExp * 150) : 0;
                     <div class="bar-col" title="Day @day — Sales: Rs. @saleAmt.ToString("N0") | Expenses: Rs. @expAmt.ToString("N0")">
-                        <div class="bar bar-sale" style="height:@(saleAmt > 0 ? Math.Max(3, hs) : 0)px"></div>
-                        <div class="bar bar-expense" style="height:@(expAmt > 0 ? Math.Max(3, he) : 0)px"></div>
+                        <div class="bar bar-sale" style="height:@(saleAmt > 0 ? Math.Max(4, hs) : 0)px"></div>
+                        <div class="bar bar-expense" style="height:@(expAmt > 0 ? Math.Max(4, he) : 0)px"></div>
                         <span class="bar-label">@day</span>
                     </div>
                 }
