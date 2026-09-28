@@ -62,91 +62,65 @@
     </div>
 }
 
-<!-- Sales Chart -->
-<div class="card" style="margin-bottom:16px">
-    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:14px;flex-wrap:wrap;gap:8px">
-        <span class="card-title" style="margin:0">Monthly Sales</span>
-        <div style="display:flex;gap:8px;align-items:center">
-            <select class="form-control" style="width:80px;padding:4px 8px;font-size:12px" @onchange="YearChanged">
-                @for (int y = DateTime.Today.Year; y >= DateTime.Today.Year - 3; y--)
-                { var yy = y; <option value="@yy" selected="@(yy==SelYear)">@yy</option> }
-            </select>
-            <select class="form-control" style="width:110px;padding:4px 8px;font-size:12px" @onchange="MonthChanged">
-                @for (int m = 1; m <= 12; m++)
-                { var mm = m; <option value="@mm" selected="@(mm==SelMonth)">@System.Globalization.CultureInfo.CurrentCulture.DateTimeFormat.GetMonthName(mm)</option> }
-            </select>
-        </div>
-    </div>
-    @{
-        var lastDay = (SelYear == DateTime.Today.Year && SelMonth == DateTime.Today.Month)
-            ? DateTime.Today.Day
-            : DateTime.DaysInMonth(SelYear, SelMonth);
-        var salesByDay = MonthlySales.ToDictionary(x => x.SaleDay, x => x);
-        var maxSale = MonthlySales.Any() ? MonthlySales.Max(x => x.GrossRevenue) : 0m;
-    }
-    @if (maxSale > 0)
-    {
-        <div class="bar-chart">
-            @for (int d = 1; d <= lastDay; d++)
-            {
-                var day = d;
-                var ds = salesByDay.GetValueOrDefault(day);
-                var amt = ds?.GrossRevenue ?? 0;
-                var inv = ds?.TotalInvoices ?? 0;
-                var h = (int)(amt / maxSale * 150);
-                <div class="bar-col" title="@($"Day {day} — Rs. {amt:N0} | {inv} invoice(s)")">
-                    <div class="bar bar-sale" style="height:@(amt > 0 ? Math.Max(4, h) : 0)px"></div>
-                    <span class="bar-label">@day</span>
-                </div>
-            }
-        </div>
-        <div style="margin-top:14px;padding-top:14px;border-top:1px solid var(--border);display:flex;gap:18px;font-size:12px;color:var(--ink-muted);flex-wrap:wrap">
-            <span>Revenue: <strong style="color:var(--gold)">Rs. @MonthlySales.Sum(x=>x.GrossRevenue).ToString("N0")</strong></span>
-            <span>Profit: <strong style="color:var(--green)">Rs. @MonthlySales.Sum(x=>x.GrossProfit).ToString("N0")</strong></span>
-            <span>Invoices: <strong style="color:var(--blue)">@MonthlySales.Sum(x=>x.TotalInvoices)</strong></span>
-        </div>
-    }
-    else
-    {
-        <p style="color:var(--ink-faint);font-size:13px;text-align:center;padding:30px 0">No sales for this period.</p>
-    }
-</div>
-
-<!-- Expenses Chart -->
-<div class="card" style="margin-bottom:16px">
-    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:14px">
-        <span class="card-title" style="margin:0">Monthly Expenses</span>
-        <span style="font-size:12px;color:var(--ink-muted)">Total: <strong style="color:var(--rust)">Rs. @MonthlyExpenses.Sum(x=>x.TotalAmount).ToString("N0")</strong></span>
-    </div>
-    @{
-        var expByDay = MonthlyExpenses.ToDictionary(x => x.Day, x => x);
-        var maxExp = MonthlyExpenses.Any() ? MonthlyExpenses.Max(x => x.TotalAmount) : 0m;
-    }
-    @if (maxExp > 0)
-    {
-        <div class="bar-chart">
-            @for (int d = 1; d <= lastDay; d++)
-            {
-                var day = d;
-                var de = expByDay.GetValueOrDefault(day);
-                var amt = de?.TotalAmount ?? 0;
-                var info = de?.Breakdown ?? "";
-                var h = (int)(amt / maxExp * 150);
-                <div class="bar-col" title="@($"Day {day} — Rs. {amt:N0}{(info.Length > 0 ? " (" + info + ")" : "")}")">
-                    <div class="bar bar-expense" style="height:@(amt > 0 ? Math.Max(4, h) : 0)px"></div>
-                    <span class="bar-label">@day</span>
-                </div>
-            }
-        </div>
-    }
-    else
-    {
-        <p style="color:var(--ink-faint);font-size:13px;text-align:center;padding:30px 0">No expenses for this period.</p>
-    }
-</div>
-
 <!-- Charts row -->
 <div class="dash-charts">
+    <div class="card">
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:14px">
+            <span class="card-title" style="margin:0">Sales vs Expenses</span>
+            <div style="display:flex;gap:8px;align-items:center">
+                <div style="display:flex;gap:10px;font-size:10px;margin-right:8px">
+                    <span style="display:flex;align-items:center;gap:4px"><span style="width:10px;height:10px;border-radius:2px;background:var(--green);display:inline-block"></span> Sales</span>
+                    <span style="display:flex;align-items:center;gap:4px"><span style="width:10px;height:10px;border-radius:2px;background:var(--rust);display:inline-block"></span> Expenses</span>
+                </div>
+                <select class="form-control" style="width:80px;padding:4px 8px;font-size:12px" @onchange="YearChanged">
+                    @for (int y = DateTime.Today.Year; y >= DateTime.Today.Year - 3; y--)
+                    { var yy = y; <option value="@yy" selected="@(yy==SelYear)">@yy</option> }
+                </select>
+                <select class="form-control" style="width:110px;padding:4px 8px;font-size:12px" @onchange="MonthChanged">
+                    @for (int m = 1; m <= 12; m++)
+                    { var mm = m; <option value="@mm" selected="@(mm==SelMonth)">@System.Globalization.CultureInfo.CurrentCulture.DateTimeFormat.GetMonthName(mm)</option> }
+                </select>
+            </div>
+        </div>
+        @{
+            var salesByDay = MonthlySales.ToDictionary(x => x.SaleDay, x => x.GrossRevenue);
+            var lastDay = (SelYear == DateTime.Today.Year && SelMonth == DateTime.Today.Month)
+                ? DateTime.Today.Day
+                : DateTime.DaysInMonth(SelYear, SelMonth);
+            var maxSale = salesByDay.Values.Any() ? salesByDay.Values.Max() : 0m;
+            var maxExp = MonthlyExpenses.Values.Any() ? MonthlyExpenses.Values.Max() : 0m;
+            var maxVal = Math.Max(maxSale, maxExp);
+        }
+        @if (maxVal > 0)
+        {
+            <div class="bar-chart">
+                @for (int d = 1; d <= lastDay; d++)
+                {
+                    var day = d;
+                    var saleAmt = salesByDay.GetValueOrDefault(day);
+                    var expAmt = MonthlyExpenses.GetValueOrDefault(day);
+                    var hs = maxSale > 0 ? (int)(saleAmt / maxSale * 150) : 0;
+                    var he = maxExp > 0 ? (int)(expAmt / maxExp * 150) : 0;
+                    <div class="bar-col" title="Day @day — Sales: Rs. @saleAmt.ToString("N0") | Expenses: Rs. @expAmt.ToString("N0")">
+                        <div class="bar bar-sale" style="height:@(saleAmt > 0 ? Math.Max(4, hs) : 0)px"></div>
+                        <div class="bar bar-expense" style="height:@(expAmt > 0 ? Math.Max(4, he) : 0)px"></div>
+                        <span class="bar-label">@day</span>
+                    </div>
+                }
+            </div>
+            <div style="margin-top:14px;padding-top:14px;border-top:1px solid var(--border);display:flex;gap:18px;font-size:12px;color:var(--ink-muted);flex-wrap:wrap">
+                <span>Revenue: <strong style="color:var(--gold)">Rs. @MonthlySales.Sum(x=>x.GrossRevenue).ToString("N0")</strong></span>
+                <span>Expenses: <strong style="color:var(--rust)">Rs. @MonthlyExpenses.Values.Sum().ToString("N0")</strong></span>
+                <span>Profit: <strong style="color:var(--green)">Rs. @MonthlySales.Sum(x=>x.GrossProfit).ToString("N0")</strong></span>
+                <span>Invoices: <strong style="color:var(--blue)">@MonthlySales.Sum(x=>x.TotalInvoices)</strong></span>
+            </div>
+        }
+        else
+        {
+            <p style="color:var(--ink-faint);font-size:13px;text-align:center;padding:30px 0">No data for this period.</p>
+        }
+    </div>
+
     <div class="card">
         <div class="card-title">Top 5 Products</div>
         @if (TopProducts.Any())
@@ -222,7 +196,7 @@
 @code {
     DashboardStats? Stats;
     List<DailySales> MonthlySales = new();
-    List<DailyExpenseDetail> MonthlyExpenses = new();
+    Dictionary<int, decimal> MonthlyExpenses = new();
     List<TopProduct> TopProducts = new();
     List<Order> PendingOrders = new();
     int SelMonth = DateTime.Today.Month, SelYear = DateTime.Today.Year;

@@ -1118,18 +1118,16 @@ public class DashboardService
         return r.ToList();
     }
 
-    public async Task<List<DailyExpenseDetail>> GetMonthlyExpensesAsync(int month, int year)
+    public async Task<Dictionary<int, decimal>> GetMonthlyExpensesAsync(int month, int year)
     {
         using var conn = _db.CreateConnection();
-        return (await conn.QueryAsync<DailyExpenseDetail>(@"
-            SELECT DAY(expense_date) AS Day,
-                   SUM(expense_amount) AS TotalAmount,
-                   GROUP_CONCAT(CONCAT(IFNULL(et.type_name, e.expense_type), ': Rs. ', FORMAT(e.expense_amount,0)) SEPARATOR ' | ') AS Breakdown
-            FROM expenses e
-            LEFT JOIN expense_types et ON e.expense_type_id=et.expense_type_id
+        var r = await conn.QueryAsync<(int Day, decimal Amount)>(@"
+            SELECT DAY(expense_date) AS Day, SUM(expense_amount) AS Amount
+            FROM expenses
             WHERE MONTH(expense_date)=@m AND YEAR(expense_date)=@y
             GROUP BY DAY(expense_date)",
-            new { m = month, y = year })).AsList();
+            new { m = month, y = year });
+        return r.ToDictionary(x => x.Day, x => x.Amount);
     }
 
     public async Task<List<TopProduct>> GetTopProductsAsync(int topN = 5)

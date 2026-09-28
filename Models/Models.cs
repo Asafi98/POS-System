@@ -457,13 +457,6 @@ public class DailySales
     public decimal TotalDiscounts { get; set; }
 }
 
-public class DailyExpenseDetail
-{
-    public int Day { get; set; }
-    public decimal TotalAmount { get; set; }
-    public string Breakdown { get; set; } = "";
-}
-
 public class TopProduct
 {
     public string ProductName { get; set; } = "";
