@@ -332,7 +332,17 @@ public class ShirtMeasurement
     public string? Sleeve { get; set; }
     public string? Collar { get; set; }
     public string? Cuff { get; set; }
+    public string? Bicep { get; set; }
+    public string? Forearm { get; set; }
     public string? Comments { get; set; }
+}
+
+public class MeasurementDashboardStats
+{
+    public int TotalCustomers { get; set; }
+    public int TotalSizes { get; set; }
+    public int TotalFiles { get; set; }
+    public int ArticleTypes { get; set; }
 }
 
 public class PantMeasurement

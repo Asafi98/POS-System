@@ -5,10 +5,37 @@
 @inject IJSRuntime JS
 
 <div class="page-header">
-    <h1>📏 Measurements</h1>
+    <h1>Measurements</h1>
     <p>Customer garment measurements</p>
 </div>
 @if (!string.IsNullOrEmpty(Msg)) { <div class="alert @(IsErr?"alert-error":"alert-success")">@Msg</div> }
+
+<!-- Dashboard Stats -->
+@if (DashStats != null)
+{
+    <div class="stat-grid">
+        <div class="stat-card green">
+            <span class="stat-label">Customers</span>
+            <span class="stat-value">@DashStats.TotalCustomers</span>
+            <span class="stat-sub">With measurements</span>
+        </div>
+        <div class="stat-card">
+            <span class="stat-label">Sizes Added</span>
+            <span class="stat-value">@DashStats.TotalSizes</span>
+            <span class="stat-sub">Total records</span>
+        </div>
+        <div class="stat-card blue">
+            <span class="stat-label">Files Uploaded</span>
+            <span class="stat-value">@DashStats.TotalFiles</span>
+            <span class="stat-sub">Scanned forms</span>
+        </div>
+        <div class="stat-card orange">
+            <span class="stat-label">Article Types</span>
+            <span class="stat-value">@DashStats.ArticleTypes</span>
+            <span class="stat-sub">Garment categories</span>
+        </div>
+    </div>
+}
 
 <!-- Customer Search -->
 <div class="card" style="padding:12px;margin-bottom:14px">
@@ -22,212 +49,302 @@
             </div>
         }
     </div>
-    @if (SelCustomer != null)
-    {
-        <div style="margin-top:8px;color:var(--gold);font-size:13px">✓ @SelCustomer.CustomerName | @SelCustomer.CustomerPhone</div>
-    }
 </div>
 
 @if (SelCustomer != null)
 {
+    <!-- Customer profile header -->
+    <div class="measure-group" style="margin-bottom:18px">
+        <div class="cust-profile-header">
+            <div class="cust-avatar">@SelCustomer.CustomerName[..1].ToUpper()</div>
+            <div class="cust-info">
+                <div class="cust-name">@SelCustomer.CustomerName</div>
+                <div class="cust-meta">
+                    @if (!string.IsNullOrEmpty(SelCustomer.CustomerPhone)) { <span>@SelCustomer.CustomerPhone</span> }
+                    @if (!string.IsNullOrEmpty(LastOrderInfo)) { <span>@LastOrderInfo</span> }
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Measurement Cards Overview (Gaz .mcard style) -->
+    <div class="mcard-grid">
+        @foreach (var cd in GetAllCards().Where(c => c.Rows.Any(r => !string.IsNullOrEmpty(r.Value))))
+        {
+            var thisCard = cd;
+            <div class="mcard" @onclick="()=>Tab=thisCard.TabIndex" title="Click to edit">
+                <span class="mc-edit">Edit</span>
+                <div class="mc-head">
+                    <div>
+                        <div class="mc-title">@thisCard.Name</div>
+                        <div class="mc-sub">@SelCustomer.CustomerName</div>
+                    </div>
+                    <div class="mc-pin"></div>
+                </div>
+                <div class="mc-rows">
+                    @foreach (var r in thisCard.Rows.Where(r => !string.IsNullOrEmpty(r.Value)))
+                    {
+                        <div class="mc-row"><span class="k">@r.Label</span><span class="v">@r.Value</span></div>
+                    }
+                </div>
+                @if (thisCard.HasScan)
+                {
+                    <div class="mc-foot">
+                        <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M7 3h7l5 5v11a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2Z"/><path d="M14 3v5h5"/></svg>
+                        Scan attached
+                    </div>
+                }
+            </div>
+        }
+    </div>
+
     <div class="tab-bar">
         <button class="tab-btn @(Tab==0?"active":"")" @onclick="()=>Tab=0">Shirt</button>
         <button class="tab-btn @(Tab==1?"active":"")" @onclick="()=>Tab=1">Pant</button>
         <button class="tab-btn @(Tab==2?"active":"")" @onclick="()=>Tab=2">Waistcoat</button>
         <button class="tab-btn @(Tab==3?"active":"")" @onclick="()=>Tab=3">Shalwar Kameez</button>
-        <button class="tab-btn @(Tab==4?"active":"")" @onclick="()=>Tab=4">Coat / Sherwani / Blazer</button>
+        <button class="tab-btn @(Tab==4?"active":"")" @onclick="()=>Tab=4">Coat / Sherwani</button>
         <button class="tab-btn @(Tab==5?"active":"")" @onclick="()=>Tab=5">2-Piece Suit</button>
     </div>
 
-    <!-- SHIRT -->
-    @if (Tab==0 && Shirt!=null)
-    {
-        <div class="card" id="mp0">
-            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px">
-                <span class="card-title" style="margin:0">Shirt — @SelCustomer.CustomerName</span>
-                <button class="btn-print" @onclick="()=>PrintMeasurements(0)">🖨️ Print</button>
-            </div>
-            <ScanUpload Scan="Scans.GetValueOrDefault(GShirt)" OnUpload="f => OnScanSelected(f, GShirt)" OnDelete="() => DeleteScan(GShirt)" />
-            <div class="form-row cols-4">
-                <MeasureField Label="Length"   @bind-Value="Shirt.Length"   />
-                <MeasureField Label="Chest"    @bind-Value="Shirt.Chest"    />
-                <MeasureField Label="Waist"    @bind-Value="Shirt.Waist"    />
-                <MeasureField Label="Hips"     @bind-Value="Shirt.Hips"     />
-                <MeasureField Label="Shoulder" @bind-Value="Shirt.Shoulder" />
-                <MeasureField Label="Sleeve"   @bind-Value="Shirt.Sleeve"   />
-                <MeasureField Label="Collar"   @bind-Value="Shirt.Collar"   />
-                <MeasureField Label="Cuff"     @bind-Value="Shirt.Cuff"     />
-            </div>
-            <div class="form-group"><label>Comments</label><textarea class="form-control" rows="2" @bind="Shirt.Comments"></textarea></div>
-            <div class="btn-row"><button class="btn btn-primary" @onclick="SaveShirt">Save Shirt</button></div>
-        </div>
-    }
+    <div class="measure-groups">
 
-    <!-- PANT -->
-    @if (Tab==1 && Pant!=null)
-    {
-        <div class="card" id="mp1">
-            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px">
-                <span class="card-title" style="margin:0">Pant — @SelCustomer.CustomerName</span>
-                <button class="btn-print" @onclick="()=>PrintMeasurements(1)">🖨️ Print</button>
+        <!-- SHIRT -->
+        @if (Tab==0 && Shirt!=null)
+        {
+            <div class="measure-group" id="mp0">
+                <div class="mg-head">
+                    <div>
+                        <h4>Shirt</h4>
+                        <div class="mg-sub">@SelCustomer.CustomerName</div>
+                    </div>
+                    <button class="btn-print" @onclick="()=>PrintMeasurements(0)">Print</button>
+                </div>
+                <ScanUpload Scan="Scans.GetValueOrDefault(GShirt)" OnUpload="f => OnScanSelected(f, GShirt)" OnDelete="() => DeleteScan(GShirt)" />
+                <div class="mg-body">
+                    <MeasureField Label="Length"   @bind-Value="Shirt.Length"   />
+                    <MeasureField Label="Chest"    @bind-Value="Shirt.Chest"    />
+                    <MeasureField Label="Waist"    @bind-Value="Shirt.Waist"    />
+                    <MeasureField Label="Hips"     @bind-Value="Shirt.Hips"     />
+                    <MeasureField Label="Shoulder" @bind-Value="Shirt.Shoulder" />
+                    <MeasureField Label="Sleeve"   @bind-Value="Shirt.Sleeve"   />
+                    <MeasureField Label="Collar"   @bind-Value="Shirt.Collar"   />
+                    <MeasureField Label="Cuff"     @bind-Value="Shirt.Cuff"     />
+                    <MeasureField Label="Bicep"    @bind-Value="Shirt.Bicep"    />
+                    <MeasureField Label="Forearm"  @bind-Value="Shirt.Forearm"  />
+                </div>
+                <div class="mg-notes">
+                    <label>Comments</label>
+                    <textarea @bind="Shirt.Comments" placeholder="Additional notes..."></textarea>
+                </div>
+                <div class="mg-actions">
+                    <button class="btn btn-primary" @onclick="SaveShirt">Save Shirt</button>
+                </div>
             </div>
-            <ScanUpload Scan="Scans.GetValueOrDefault(GPant)" OnUpload="f => OnScanSelected(f, GPant)" OnDelete="() => DeleteScan(GPant)" />
-            <div class="form-row cols-4">
-                <MeasureField Label="Waist"        @bind-Value="Pant.Waist"       />
-                <MeasureField Label="Hips"         @bind-Value="Pant.Hips"        />
-                <MeasureField Label="Front Length" @bind-Value="Pant.FLength"     />
-                <MeasureField Label="Inner Length" @bind-Value="Pant.InnerLength" />
-                <MeasureField Label="K. Balance"   @bind-Value="Pant.KBalance"    />
-                <MeasureField Label="Bottom"       @bind-Value="Pant.Bottom"      />
-                <MeasureField Label="Thigh"        @bind-Value="Pant.Thigh"       />
-                <MeasureField Label="Fly"          @bind-Value="Pant.Fly"         />
-                <MeasureField Label="Back Fly"     @bind-Value="Pant.BFly"        />
-                <MeasureField Label="Seat"         @bind-Value="Pant.Seat"        />
-            </div>
-            <div class="form-group"><label>Comments</label><textarea class="form-control" rows="2" @bind="Pant.Comments"></textarea></div>
-            <div class="btn-row"><button class="btn btn-primary" @onclick="SavePant">Save Pant</button></div>
-        </div>
-    }
+        }
 
-    <!-- WAISTCOAT -->
-    @if (Tab==2 && Wc!=null)
-    {
-        <div class="card" id="mp2">
-            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px">
-                <span class="card-title" style="margin:0">Waistcoat — @SelCustomer.CustomerName</span>
-                <button class="btn-print" @onclick="()=>PrintMeasurements(2)">🖨️ Print</button>
+        <!-- PANT -->
+        @if (Tab==1 && Pant!=null)
+        {
+            <div class="measure-group" id="mp1">
+                <div class="mg-head">
+                    <div>
+                        <h4>Pant</h4>
+                        <div class="mg-sub">@SelCustomer.CustomerName</div>
+                    </div>
+                    <button class="btn-print" @onclick="()=>PrintMeasurements(1)">Print</button>
+                </div>
+                <ScanUpload Scan="Scans.GetValueOrDefault(GPant)" OnUpload="f => OnScanSelected(f, GPant)" OnDelete="() => DeleteScan(GPant)" />
+                <div class="mg-body">
+                    <MeasureField Label="Waist"        @bind-Value="Pant.Waist"       />
+                    <MeasureField Label="Hips"         @bind-Value="Pant.Hips"        />
+                    <MeasureField Label="Front Length" @bind-Value="Pant.FLength"     />
+                    <MeasureField Label="Inner Length" @bind-Value="Pant.InnerLength" />
+                    <MeasureField Label="K. Balance"   @bind-Value="Pant.KBalance"    />
+                    <MeasureField Label="Bottom"       @bind-Value="Pant.Bottom"      />
+                    <MeasureField Label="Thigh"        @bind-Value="Pant.Thigh"       />
+                    <MeasureField Label="Fly"          @bind-Value="Pant.Fly"         />
+                    <MeasureField Label="Back Fly"     @bind-Value="Pant.BFly"        />
+                    <MeasureField Label="Seat"         @bind-Value="Pant.Seat"        />
+                </div>
+                <div class="mg-notes">
+                    <label>Comments</label>
+                    <textarea @bind="Pant.Comments" placeholder="Additional notes..."></textarea>
+                </div>
+                <div class="mg-actions">
+                    <button class="btn btn-primary" @onclick="SavePant">Save Pant</button>
+                </div>
             </div>
-            <ScanUpload Scan="Scans.GetValueOrDefault(GWaistcoat)" OnUpload="f => OnScanSelected(f, GWaistcoat)" OnDelete="() => DeleteScan(GWaistcoat)" />
-            <div class="form-row cols-4">
-                <MeasureField Label="Length"     @bind-Value="Wc.Length"    />
-                <MeasureField Label="Chest"      @bind-Value="Wc.Chest"     />
-                <MeasureField Label="Waist"      @bind-Value="Wc.Waist"     />
-                <MeasureField Label="Hips"       @bind-Value="Wc.Hips"      />
-                <MeasureField Label="Shoulder"   @bind-Value="Wc.Shoulder"  />
-                <MeasureField Label="Cross Back" @bind-Value="Wc.CrossBack" />
-                <MeasureField Label="Armhole"    @bind-Value="Wc.Armhole"   />
-            </div>
-            <div class="form-group"><label>Comments</label><textarea class="form-control" rows="2" @bind="Wc.Comments"></textarea></div>
-            <div class="btn-row"><button class="btn btn-primary" @onclick="SaveWc">Save Waistcoat</button></div>
-        </div>
-    }
+        }
 
-    <!-- SHALWAR KAMEEZ -->
-    @if (Tab==3 && SK!=null)
-    {
-        <div class="card" id="mp3">
-            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px">
-                <span class="card-title" style="margin:0">Shalwar Kameez — @SelCustomer.CustomerName</span>
-                <button class="btn-print" @onclick="()=>PrintMeasurements(3)">🖨️ Print</button>
+        <!-- WAISTCOAT -->
+        @if (Tab==2 && Wc!=null)
+        {
+            <div class="measure-group" id="mp2">
+                <div class="mg-head">
+                    <div>
+                        <h4>Waistcoat</h4>
+                        <div class="mg-sub">@SelCustomer.CustomerName</div>
+                    </div>
+                    <button class="btn-print" @onclick="()=>PrintMeasurements(2)">Print</button>
+                </div>
+                <ScanUpload Scan="Scans.GetValueOrDefault(GWaistcoat)" OnUpload="f => OnScanSelected(f, GWaistcoat)" OnDelete="() => DeleteScan(GWaistcoat)" />
+                <div class="mg-body">
+                    <MeasureField Label="Length"     @bind-Value="Wc.Length"    />
+                    <MeasureField Label="Chest"      @bind-Value="Wc.Chest"     />
+                    <MeasureField Label="Waist"      @bind-Value="Wc.Waist"     />
+                    <MeasureField Label="Hips"       @bind-Value="Wc.Hips"      />
+                    <MeasureField Label="Shoulder"   @bind-Value="Wc.Shoulder"  />
+                    <MeasureField Label="Cross Back" @bind-Value="Wc.CrossBack" />
+                    <MeasureField Label="Armhole"    @bind-Value="Wc.Armhole"   />
+                </div>
+                <div class="mg-notes">
+                    <label>Comments</label>
+                    <textarea @bind="Wc.Comments" placeholder="Additional notes..."></textarea>
+                </div>
+                <div class="mg-actions">
+                    <button class="btn btn-primary" @onclick="SaveWc">Save Waistcoat</button>
+                </div>
             </div>
-            <ScanUpload Scan="Scans.GetValueOrDefault(GShalwarKameez)" OnUpload="f => OnScanSelected(f, GShalwarKameez)" OnDelete="() => DeleteScan(GShalwarKameez)" />
-            <div class="section-divider">Kameez</div>
-            <div class="form-row cols-4">
-                <MeasureField Label="Length"   @bind-Value="SK.KLength"   />
-                <MeasureField Label="Chest"    @bind-Value="SK.KChest"    />
-                <MeasureField Label="Waist"    @bind-Value="SK.KWaist"    />
-                <MeasureField Label="Hips"     @bind-Value="SK.KHips"     />
-                <MeasureField Label="Shoulder" @bind-Value="SK.KShoulder" />
-                <MeasureField Label="Sleeve"   @bind-Value="SK.KSleeve"   />
-                <MeasureField Label="Collar"   @bind-Value="SK.KCollar"   />
-                <MeasureField Label="Daman"    @bind-Value="SK.KDaman"    />
-            </div>
-            <div class="section-divider">Shalwar</div>
-            <div class="form-row cols-4">
-                <MeasureField Label="Length" @bind-Value="SK.SLength" />
-                <MeasureField Label="Waist"  @bind-Value="SK.SWaist"  />
-                <MeasureField Label="Hips"   @bind-Value="SK.SHips"   />
-                <MeasureField Label="Bottom" @bind-Value="SK.SBottom" />
-                <MeasureField Label="Thigh"  @bind-Value="SK.SThigh"  />
-            </div>
-            <div class="form-group"><label>Comments</label><textarea class="form-control" rows="2" @bind="SK.Comments"></textarea></div>
-            <div class="btn-row"><button class="btn btn-primary" @onclick="SaveSK">Save Shalwar Kameez</button></div>
-        </div>
-    }
+        }
 
-    <!-- COAT -->
-    @if (Tab==4 && Coat!=null)
-    {
-        <div class="card" id="mp4">
-            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px">
-                <span class="card-title" style="margin:0">@Coat.CoatType — @SelCustomer.CustomerName</span>
-                <button class="btn-print" @onclick="()=>PrintMeasurements(4)">🖨️ Print</button>
+        <!-- SHALWAR KAMEEZ -->
+        @if (Tab==3 && SK!=null)
+        {
+            <div class="measure-group" id="mp3">
+                <div class="mg-head">
+                    <div>
+                        <h4>Shalwar Kameez</h4>
+                        <div class="mg-sub">@SelCustomer.CustomerName</div>
+                    </div>
+                    <button class="btn-print" @onclick="()=>PrintMeasurements(3)">Print</button>
+                </div>
+                <ScanUpload Scan="Scans.GetValueOrDefault(GShalwarKameez)" OnUpload="f => OnScanSelected(f, GShalwarKameez)" OnDelete="() => DeleteScan(GShalwarKameez)" />
+                <div class="mg-body">
+                    <div class="mg-section-label">Kameez</div>
+                    <MeasureField Label="Length"   @bind-Value="SK.KLength"   />
+                    <MeasureField Label="Chest"    @bind-Value="SK.KChest"    />
+                    <MeasureField Label="Waist"    @bind-Value="SK.KWaist"    />
+                    <MeasureField Label="Hips"     @bind-Value="SK.KHips"     />
+                    <MeasureField Label="Shoulder" @bind-Value="SK.KShoulder" />
+                    <MeasureField Label="Sleeve"   @bind-Value="SK.KSleeve"   />
+                    <MeasureField Label="Collar"   @bind-Value="SK.KCollar"   />
+                    <MeasureField Label="Daman"    @bind-Value="SK.KDaman"    />
+                    <div class="mg-section-label">Shalwar</div>
+                    <MeasureField Label="Length" @bind-Value="SK.SLength" />
+                    <MeasureField Label="Waist"  @bind-Value="SK.SWaist"  />
+                    <MeasureField Label="Hips"   @bind-Value="SK.SHips"   />
+                    <MeasureField Label="Bottom" @bind-Value="SK.SBottom" />
+                    <MeasureField Label="Thigh"  @bind-Value="SK.SThigh"  />
+                </div>
+                <div class="mg-notes">
+                    <label>Comments</label>
+                    <textarea @bind="SK.Comments" placeholder="Additional notes..."></textarea>
+                </div>
+                <div class="mg-actions">
+                    <button class="btn btn-primary" @onclick="SaveSK">Save Shalwar Kameez</button>
+                </div>
             </div>
-            <div class="form-group" style="max-width:200px;margin-bottom:14px">
-                <label>Garment Type</label>
-                <select class="form-control" @bind="Coat.CoatType" @bind:after="LoadCoat">
-                    <option>Coat</option><option>Sherwani</option><option>Blazer</option><option>2-Piece Jacket</option>
-                </select>
-            </div>
-            <ScanUpload Scan="Scans.GetValueOrDefault(GCoat)" OnUpload="f => OnScanSelected(f, GCoat)" OnDelete="() => DeleteScan(GCoat)" />
-            <div class="form-row cols-4">
-                <MeasureField Label="Length"      @bind-Value="Coat.Length"     />
-                <MeasureField Label="Chest"       @bind-Value="Coat.Chest"      />
-                <MeasureField Label="Waist"       @bind-Value="Coat.Waist"      />
-                <MeasureField Label="Hips"        @bind-Value="Coat.Hips"       />
-                <MeasureField Label="Shoulder"    @bind-Value="Coat.Shoulder"   />
-                <MeasureField Label="Sleeve"      @bind-Value="Coat.Sleeve"     />
-                <MeasureField Label="Back Length" @bind-Value="Coat.BackLength" />
-                <MeasureField Label="Cross Back"  @bind-Value="Coat.CrossBack"  />
-                <MeasureField Label="Armhole"     @bind-Value="Coat.Armhole"    />
-                <MeasureField Label="Collar"      @bind-Value="Coat.Collar"     />
-                <MeasureField Label="Lapel"       @bind-Value="Coat.Lapel"      />
-            </div>
-            <div class="form-group"><label>Comments</label><textarea class="form-control" rows="2" @bind="Coat.Comments"></textarea></div>
-            <div class="btn-row"><button class="btn btn-primary" @onclick="SaveCoat">Save @Coat.CoatType</button></div>
-        </div>
-    }
+        }
 
-    <!-- 2-PIECE SUIT -->
-    @if (Tab==5 && Suit!=null)
-    {
-        <div class="card" id="mp5">
-            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px">
-                <span class="card-title" style="margin:0">2-Piece Suit — @SelCustomer.CustomerName</span>
-                <button class="btn-print" @onclick="()=>PrintMeasurements(5)">🖨️ Print</button>
+        <!-- COAT -->
+        @if (Tab==4 && Coat!=null)
+        {
+            <div class="measure-group" id="mp4">
+                <div class="mg-head">
+                    <div>
+                        <h4>@Coat.CoatType</h4>
+                        <div class="mg-sub">@SelCustomer.CustomerName</div>
+                    </div>
+                    <div style="display:flex;gap:8px;align-items:center">
+                        <select class="form-control" style="width:auto;padding:6px 30px 6px 10px;font-size:12px"
+                                @bind="Coat.CoatType" @bind:after="LoadCoat">
+                            <option>Coat</option><option>Sherwani</option><option>Blazer</option><option>2-Piece Jacket</option>
+                        </select>
+                        <button class="btn-print" @onclick="()=>PrintMeasurements(4)">Print</button>
+                    </div>
+                </div>
+                <ScanUpload Scan="Scans.GetValueOrDefault(GCoat)" OnUpload="f => OnScanSelected(f, GCoat)" OnDelete="() => DeleteScan(GCoat)" />
+                <div class="mg-body">
+                    <MeasureField Label="Length"      @bind-Value="Coat.Length"     />
+                    <MeasureField Label="Chest"       @bind-Value="Coat.Chest"      />
+                    <MeasureField Label="Waist"       @bind-Value="Coat.Waist"      />
+                    <MeasureField Label="Hips"        @bind-Value="Coat.Hips"       />
+                    <MeasureField Label="Shoulder"    @bind-Value="Coat.Shoulder"   />
+                    <MeasureField Label="Sleeve"      @bind-Value="Coat.Sleeve"     />
+                    <MeasureField Label="Back Length" @bind-Value="Coat.BackLength" />
+                    <MeasureField Label="Cross Back"  @bind-Value="Coat.CrossBack"  />
+                    <MeasureField Label="Armhole"     @bind-Value="Coat.Armhole"    />
+                    <MeasureField Label="Collar"      @bind-Value="Coat.Collar"     />
+                    <MeasureField Label="Lapel"       @bind-Value="Coat.Lapel"      />
+                </div>
+                <div class="mg-notes">
+                    <label>Comments</label>
+                    <textarea @bind="Coat.Comments" placeholder="Additional notes..."></textarea>
+                </div>
+                <div class="mg-actions">
+                    <button class="btn btn-primary" @onclick="SaveCoat">Save @Coat.CoatType</button>
+                </div>
             </div>
-            <ScanUpload Scan="Scans.GetValueOrDefault(GSuit2Piece)" OnUpload="f => OnScanSelected(f, GSuit2Piece)" OnDelete="() => DeleteScan(GSuit2Piece)" />
-            <div class="section-divider">Jacket</div>
-            <div class="form-row cols-4">
-                <MeasureField Label="Length"      @bind-Value="Suit.JLength"     />
-                <MeasureField Label="Chest"       @bind-Value="Suit.JChest"      />
-                <MeasureField Label="Waist"       @bind-Value="Suit.JWaist"      />
-                <MeasureField Label="Hips"        @bind-Value="Suit.JHips"       />
-                <MeasureField Label="Shoulder"    @bind-Value="Suit.JShoulder"   />
-                <MeasureField Label="Sleeve"      @bind-Value="Suit.JSleeve"     />
-                <MeasureField Label="Back Length" @bind-Value="Suit.JBackLength" />
-                <MeasureField Label="Cross Back"  @bind-Value="Suit.JCrossBack"  />
+        }
+
+        <!-- 2-PIECE SUIT -->
+        @if (Tab==5 && Suit!=null)
+        {
+            <div class="measure-group" id="mp5">
+                <div class="mg-head">
+                    <div>
+                        <h4>2-Piece Suit</h4>
+                        <div class="mg-sub">@SelCustomer.CustomerName</div>
+                    </div>
+                    <button class="btn-print" @onclick="()=>PrintMeasurements(5)">Print</button>
+                </div>
+                <ScanUpload Scan="Scans.GetValueOrDefault(GSuit2Piece)" OnUpload="f => OnScanSelected(f, GSuit2Piece)" OnDelete="() => DeleteScan(GSuit2Piece)" />
+                <div class="mg-body">
+                    <div class="mg-section-label">Jacket</div>
+                    <MeasureField Label="Length"      @bind-Value="Suit.JLength"     />
+                    <MeasureField Label="Chest"       @bind-Value="Suit.JChest"      />
+                    <MeasureField Label="Waist"       @bind-Value="Suit.JWaist"      />
+                    <MeasureField Label="Hips"        @bind-Value="Suit.JHips"       />
+                    <MeasureField Label="Shoulder"    @bind-Value="Suit.JShoulder"   />
+                    <MeasureField Label="Sleeve"      @bind-Value="Suit.JSleeve"     />
+                    <MeasureField Label="Back Length" @bind-Value="Suit.JBackLength" />
+                    <MeasureField Label="Cross Back"  @bind-Value="Suit.JCrossBack"  />
+                    <div class="mg-section-label">Trouser</div>
+                    <MeasureField Label="Waist"        @bind-Value="Suit.TWaist"       />
+                    <MeasureField Label="Hips"         @bind-Value="Suit.THips"        />
+                    <MeasureField Label="Length"       @bind-Value="Suit.TLength"      />
+                    <MeasureField Label="Inner Length" @bind-Value="Suit.TInnerLength" />
+                    <MeasureField Label="Thigh"        @bind-Value="Suit.TThigh"       />
+                    <MeasureField Label="Bottom"       @bind-Value="Suit.TBottom"      />
+                </div>
+                <div class="mg-notes">
+                    <label>Comments</label>
+                    <textarea @bind="Suit.Comments" placeholder="Additional notes..."></textarea>
+                </div>
+                <div class="mg-actions">
+                    <button class="btn btn-primary" @onclick="SaveSuit">Save 2-Piece Suit</button>
+                </div>
             </div>
-            <div class="section-divider">Trouser</div>
-            <div class="form-row cols-4">
-                <MeasureField Label="Waist"        @bind-Value="Suit.TWaist"       />
-                <MeasureField Label="Hips"         @bind-Value="Suit.THips"        />
-                <MeasureField Label="Length"       @bind-Value="Suit.TLength"      />
-                <MeasureField Label="Inner Length" @bind-Value="Suit.TInnerLength" />
-                <MeasureField Label="Thigh"        @bind-Value="Suit.TThigh"       />
-                <MeasureField Label="Bottom"       @bind-Value="Suit.TBottom"      />
-            </div>
-            <div class="form-group"><label>Comments</label><textarea class="form-control" rows="2" @bind="Suit.Comments"></textarea></div>
-            <div class="btn-row"><button class="btn btn-primary" @onclick="SaveSuit">Save 2-Piece Suit</button></div>
-        </div>
-    }
+        }
+
+    </div>
 }
 
-<!-- Print modal: clean sizes only -->
+<!-- Print modal -->
 @if (ShowPrint && PrintData != null && SelCustomer != null)
 {
     <div class="modal-overlay" @onclick="()=>ShowPrint=false">
         <div class="modal-box md" @onclick:stopPropagation>
             <div class="modal-header">
                 <h2>Print Measurements</h2>
-                <button class="btn btn-ghost btn-sm" @onclick="()=>ShowPrint=false">✕</button>
+                <button class="btn btn-ghost btn-sm" @onclick="()=>ShowPrint=false">&#10005;</button>
             </div>
             <div class="modal-body">
                 <div id="measurementPrintOut">
-                    <!-- Customer Info -->
                     <div style="border-bottom:2px solid var(--border);margin-bottom:16px;padding-bottom:12px">
                         <h2 style="font-size:18px;font-weight:800;margin:0 0 4px">@SelCustomer.CustomerName</h2>
-                        <div style="font-size:13px;color:var(--ink-muted)">📞 @SelCustomer.CustomerPhone</div>
+                        <div style="font-size:13px;color:var(--ink-muted)">@SelCustomer.CustomerPhone</div>
                         <div style="font-size:13px;color:var(--ink-muted)">Garment: <strong style="color:var(--gold)">@PrintData.GarmentType</strong></div>
                         @if (!string.IsNullOrEmpty(LastOrderInfo)) { <div style="font-size:12px;color:var(--ink-muted);margin-top:4px">Last Order: @LastOrderInfo</div> }
                         <div style="font-size:11px;color:var(--ink-faint);margin-top:2px">Printed: @DateTime.Now.ToString("dd MMM yyyy HH:mm")</div>
@@ -245,7 +362,6 @@
                             }
                         </div>
                     }
-                    <!-- Measurements Table -->
                     <table style="width:100%;border-collapse:collapse">
                         <thead>
                             <tr style="background:var(--gold-tint)">
@@ -276,7 +392,7 @@
                 </div>
             </div>
             <div class="modal-footer">
-                <button class="btn btn-primary" @onclick='() => JS.InvokeVoidAsync("printElement","measurementPrintOut")'>🖨️ Print</button>
+                <button class="btn btn-primary" @onclick='() => JS.InvokeVoidAsync("printElement","measurementPrintOut")'>Print</button>
                 <button class="btn btn-ghost" @onclick="()=>ShowPrint=false">Close</button>
             </div>
         </div>
@@ -285,10 +401,9 @@
 
 @code {
     record MeasRow(string Label, string? Value);
+    record GarmentCard(string Name, int TabIndex, List<MeasRow> Rows, bool HasScan);
     class PrintModel { public string GarmentType=""; public List<MeasRow> Rows=new(); public string? Comments; public string? ScanDataUri; public bool ScanIsPdf; }
 
-    // Canonical garment-type keys — must match the keys used on the Orders page when
-    // pulling scans for the order slip print.
     const string GShirt = "Shirt", GPant = "Pant", GWaistcoat = "Waistcoat",
                  GShalwarKameez = "Shalwar Kameez", GCoat = "Coat / Sherwani", GSuit2Piece = "2-Piece Suit";
     static readonly string[] AllGarmentTypes = { GShirt, GPant, GWaistcoat, GShalwarKameez, GCoat, GSuit2Piece };
@@ -301,6 +416,7 @@
     string LastOrderInfo="";
     PrintModel? PrintData;
     Dictionary<string, MeasurementScan?> Scans = new();
+    MeasurementDashboardStats? DashStats;
 
     ShirtMeasurement? Shirt;
     PantMeasurement? Pant;
@@ -308,6 +424,49 @@
     ShalwarKameezMeasurement? SK;
     CoatMeasurement? Coat;
     Suit2PieceMeasurement? Suit;
+
+    protected override async Task OnInitializedAsync()
+    {
+        DashStats = await MeasureSvc.GetDashboardStatsAsync();
+    }
+
+    List<GarmentCard> GetAllCards() => new()
+    {
+        new(GShirt, 0, Shirt==null?new():new(){
+            new("Length",Shirt.Length),new("Chest",Shirt.Chest),new("Waist",Shirt.Waist),
+            new("Hips",Shirt.Hips),new("Shoulder",Shirt.Shoulder),new("Sleeve",Shirt.Sleeve),
+            new("Collar",Shirt.Collar),new("Cuff",Shirt.Cuff),new("Bicep",Shirt.Bicep),new("Forearm",Shirt.Forearm)},
+            Scans.GetValueOrDefault(GShirt)!=null),
+        new(GPant, 1, Pant==null?new():new(){
+            new("Waist",Pant.Waist),new("Hips",Pant.Hips),new("Front Length",Pant.FLength),
+            new("Inner Length",Pant.InnerLength),new("K. Balance",Pant.KBalance),new("Bottom",Pant.Bottom),
+            new("Thigh",Pant.Thigh),new("Fly",Pant.Fly),new("Back Fly",Pant.BFly),new("Seat",Pant.Seat)},
+            Scans.GetValueOrDefault(GPant)!=null),
+        new(GWaistcoat, 2, Wc==null?new():new(){
+            new("Length",Wc.Length),new("Chest",Wc.Chest),new("Waist",Wc.Waist),
+            new("Hips",Wc.Hips),new("Shoulder",Wc.Shoulder),new("Cross Back",Wc.CrossBack),new("Armhole",Wc.Armhole)},
+            Scans.GetValueOrDefault(GWaistcoat)!=null),
+        new(GShalwarKameez, 3, SK==null?new():new(){
+            new("K. Length",SK.KLength),new("K. Chest",SK.KChest),new("K. Waist",SK.KWaist),
+            new("K. Hips",SK.KHips),new("K. Shoulder",SK.KShoulder),new("K. Sleeve",SK.KSleeve),
+            new("K. Collar",SK.KCollar),new("K. Daman",SK.KDaman),
+            new("S. Length",SK.SLength),new("S. Waist",SK.SWaist),new("S. Hips",SK.SHips),
+            new("S. Bottom",SK.SBottom),new("S. Thigh",SK.SThigh)},
+            Scans.GetValueOrDefault(GShalwarKameez)!=null),
+        new(GCoat, 4, Coat==null?new():new(){
+            new("Length",Coat.Length),new("Chest",Coat.Chest),new("Waist",Coat.Waist),
+            new("Hips",Coat.Hips),new("Shoulder",Coat.Shoulder),new("Sleeve",Coat.Sleeve),
+            new("Back Length",Coat.BackLength),new("Cross Back",Coat.CrossBack),
+            new("Armhole",Coat.Armhole),new("Collar",Coat.Collar),new("Lapel",Coat.Lapel)},
+            Scans.GetValueOrDefault(GCoat)!=null),
+        new(GSuit2Piece, 5, Suit==null?new():new(){
+            new("J. Length",Suit.JLength),new("J. Chest",Suit.JChest),new("J. Waist",Suit.JWaist),
+            new("J. Hips",Suit.JHips),new("J. Shoulder",Suit.JShoulder),new("J. Sleeve",Suit.JSleeve),
+            new("J. Back",Suit.JBackLength),new("J. Cross Back",Suit.JCrossBack),
+            new("T. Waist",Suit.TWaist),new("T. Hips",Suit.THips),new("T. Length",Suit.TLength),
+            new("T. Inner",Suit.TInnerLength),new("T. Thigh",Suit.TThigh),new("T. Bottom",Suit.TBottom)},
+            Scans.GetValueOrDefault(GSuit2Piece)!=null)
+    };
 
     async Task OnSearch(ChangeEventArgs e)
     {
@@ -322,7 +481,6 @@
     async Task SelectCustomer(Customer c)
     {
         SelCustomer=c; Results.Clear(); Search=c.CustomerName; await LoadAll();
-        // Get last order info
         var orders = await InvoiceSvc.GetByCustomerAsync(c.CustomerId, DateTime.Today.AddYears(-5), DateTime.Today);
         var last = orders.FirstOrDefault();
         LastOrderInfo = last != null ? $"Invoice #{last.InvoiceId} — {last.InvoiceDate:dd MMM yyyy} — Rs. {last.TotalAmount:N2}" : "No previous orders";
@@ -383,7 +541,8 @@
         {
             0 => new PrintModel { GarmentType="Shirt", Comments=Shirt?.Comments, Rows= Shirt==null?new():new(){
                 new("Length",Shirt.Length),new("Chest",Shirt.Chest),new("Waist",Shirt.Waist),new("Hips",Shirt.Hips),
-                new("Shoulder",Shirt.Shoulder),new("Sleeve",Shirt.Sleeve),new("Collar",Shirt.Collar),new("Cuff",Shirt.Cuff)} },
+                new("Shoulder",Shirt.Shoulder),new("Sleeve",Shirt.Sleeve),new("Collar",Shirt.Collar),new("Cuff",Shirt.Cuff),
+                new("Bicep",Shirt.Bicep),new("Forearm",Shirt.Forearm)} },
             1 => new PrintModel { GarmentType="Pant", Comments=Pant?.Comments, Rows=Pant==null?new():new(){
                 new("Waist",Pant.Waist),new("Hips",Pant.Hips),new("Front Length",Pant.FLength),new("Inner Length",Pant.InnerLength),
                 new("K. Balance",Pant.KBalance),new("Bottom",Pant.Bottom),new("Thigh",Pant.Thigh),new("Fly",Pant.Fly),new("Back Fly",Pant.BFly),new("Seat",Pant.Seat)} },
@@ -409,10 +568,10 @@
         ShowPrint = true;
     }
 
-    async Task SaveShirt()  { try{await MeasureSvc.SaveShirtAsync(Shirt!);Msg="Shirt saved.";IsErr=false;}catch(ArgumentException ex){Msg=ex.Message;IsErr=true;}catch{Msg="Something went wrong. Please try again.";IsErr=true;} }
-    async Task SavePant()   { try{await MeasureSvc.SavePantAsync(Pant!);Msg="Pant saved.";IsErr=false;}catch(ArgumentException ex){Msg=ex.Message;IsErr=true;}catch{Msg="Something went wrong. Please try again.";IsErr=true;} }
-    async Task SaveWc()     { try{await MeasureSvc.SaveWaistcoatAsync(Wc!);Msg="Waistcoat saved.";IsErr=false;}catch(ArgumentException ex){Msg=ex.Message;IsErr=true;}catch{Msg="Something went wrong. Please try again.";IsErr=true;} }
-    async Task SaveSK()     { try{await MeasureSvc.SaveShalwarKameezAsync(SK!);Msg="Shalwar Kameez saved.";IsErr=false;}catch(ArgumentException ex){Msg=ex.Message;IsErr=true;}catch{Msg="Something went wrong. Please try again.";IsErr=true;} }
-    async Task SaveCoat()   { try{await MeasureSvc.SaveCoatAsync(Coat!);Msg=$"{Coat!.CoatType} saved.";IsErr=false;}catch(ArgumentException ex){Msg=ex.Message;IsErr=true;}catch{Msg="Something went wrong. Please try again.";IsErr=true;} }
-    async Task SaveSuit()   { try{await MeasureSvc.SaveSuit2PieceAsync(Suit!);Msg="2-Piece Suit saved.";IsErr=false;}catch(ArgumentException ex){Msg=ex.Message;IsErr=true;}catch{Msg="Something went wrong. Please try again.";IsErr=true;} }
+    async Task SaveShirt()  { try{await MeasureSvc.SaveShirtAsync(Shirt!);Msg="Shirt saved.";IsErr=false;DashStats=await MeasureSvc.GetDashboardStatsAsync();}catch(ArgumentException ex){Msg=ex.Message;IsErr=true;}catch{Msg="Something went wrong. Please try again.";IsErr=true;} }
+    async Task SavePant()   { try{await MeasureSvc.SavePantAsync(Pant!);Msg="Pant saved.";IsErr=false;DashStats=await MeasureSvc.GetDashboardStatsAsync();}catch(ArgumentException ex){Msg=ex.Message;IsErr=true;}catch{Msg="Something went wrong. Please try again.";IsErr=true;} }
+    async Task SaveWc()     { try{await MeasureSvc.SaveWaistcoatAsync(Wc!);Msg="Waistcoat saved.";IsErr=false;DashStats=await MeasureSvc.GetDashboardStatsAsync();}catch(ArgumentException ex){Msg=ex.Message;IsErr=true;}catch{Msg="Something went wrong. Please try again.";IsErr=true;} }
+    async Task SaveSK()     { try{await MeasureSvc.SaveShalwarKameezAsync(SK!);Msg="Shalwar Kameez saved.";IsErr=false;DashStats=await MeasureSvc.GetDashboardStatsAsync();}catch(ArgumentException ex){Msg=ex.Message;IsErr=true;}catch{Msg="Something went wrong. Please try again.";IsErr=true;} }
+    async Task SaveCoat()   { try{await MeasureSvc.SaveCoatAsync(Coat!);Msg=$"{Coat!.CoatType} saved.";IsErr=false;DashStats=await MeasureSvc.GetDashboardStatsAsync();}catch(ArgumentException ex){Msg=ex.Message;IsErr=true;}catch{Msg="Something went wrong. Please try again.";IsErr=true;} }
+    async Task SaveSuit()   { try{await MeasureSvc.SaveSuit2PieceAsync(Suit!);Msg="2-Piece Suit saved.";IsErr=false;DashStats=await MeasureSvc.GetDashboardStatsAsync();}catch(ArgumentException ex){Msg=ex.Message;IsErr=true;}catch{Msg="Something went wrong. Please try again.";IsErr=true;} }
 }
