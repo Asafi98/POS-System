@@ -472,6 +472,124 @@ ${data.isVoid ? '<div style="margin-top:20px;text-align:center"><span class="bad
 };
 
 /* ══════════════════════════════════════════════════════════════════
+   printThermalInvoice(data)
+   Prints a receipt-style invoice formatted for 80mm thermal printers.
+   Same data shape as printInvoice.
+══════════════════════════════════════════════════════════════════ */
+window.printThermalInvoice = function (data) {
+    var items = [];
+    try { items = JSON.parse(data.items || '[]'); } catch(e) {}
+
+    var w = window.open('', '_blank', 'width=350,height=600');
+
+    var itemsHtml = '';
+    var idx = 1;
+    if (items.length) {
+        items.forEach(function(it) {
+            var qty = parseInt(it.quantity) || 1;
+            var total = parseFloat(it.lineTotal || 0);
+            itemsHtml += '<div class="r-item">'
+                       + '<div class="r-item-name">' + idx + '. ' + esc(it.productName) + '</div>'
+                       + '<div class="r-item-detail">'
+                       + '<span>' + qty + ' x Rs.' + parseFloat(it.unitPrice||0).toLocaleString('en-PK') + '</span>'
+                       + '<span class="r-right">Rs.' + total.toLocaleString('en-PK', {minimumFractionDigits:0, maximumFractionDigits:0}) + '</span>'
+                       + '</div>'
+                       + '</div>';
+            idx++;
+        });
+    } else {
+        itemsHtml = '<div style="text-align:center;padding:8px 0;font-style:italic">No items</div>';
+    }
+
+    var printed = new Date().toLocaleString('en-PK', {day:'2-digit',month:'short',year:'numeric',hour:'2-digit',minute:'2-digit'});
+    var voidTag = data.isVoid ? '<div class="r-void">*** VOID ***</div>' : '';
+
+    w.document.write('<!DOCTYPE html>\n<html lang="en">\n<head>\n<meta charset="UTF-8">\n'
+    + '<title>Receipt #' + esc(String(data.invoiceId)) + '</title>\n'
+    + '<style>\n'
+    + '*{box-sizing:border-box;margin:0;padding:0}\n'
+    + '@page{size:80mm auto;margin:0}\n'
+    + 'body{font-family:"Courier New",Courier,monospace;font-size:12px;color:#000;background:#fff;'
+    + 'width:80mm;max-width:80mm;padding:6mm 4mm;line-height:1.4}\n'
+    + '.r-center{text-align:center}\n'
+    + '.r-right{text-align:right}\n'
+    + '.r-bold{font-weight:700}\n'
+    + '.r-store{font-size:16px;font-weight:900;letter-spacing:1px;margin-bottom:2px}\n'
+    + '.r-sub{font-size:10px;color:#333}\n'
+    + '.r-line{border-top:1px dashed #000;margin:6px 0}\n'
+    + '.r-dbl{border-top:2px solid #000;margin:6px 0}\n'
+    + '.r-row{display:flex;justify-content:space-between;padding:2px 0;font-size:11px}\n'
+    + '.r-row.big{font-size:13px;font-weight:900}\n'
+    + '.r-row.due{font-size:13px;font-weight:900}\n'
+    + '.r-item{margin-bottom:4px}\n'
+    + '.r-item-name{font-size:11px;font-weight:700}\n'
+    + '.r-item-detail{display:flex;justify-content:space-between;font-size:10px;color:#333;padding-left:10px}\n'
+    + '.r-void{text-align:center;font-size:16px;font-weight:900;padding:6px 0;letter-spacing:2px}\n'
+    + '.r-notes{font-size:10px;color:#333;padding:4px 0;font-style:italic;word-wrap:break-word}\n'
+    + '.r-footer{text-align:center;font-size:9px;color:#555;margin-top:8px}\n'
+    + '.r-cut{border-top:1px dashed #000;margin-top:12px;padding-top:4px;text-align:center;font-size:8px;color:#999}\n'
+    + '</style>\n</head>\n<body>\n'
+
+    + '<div class="r-center">'
+    + '<div class="r-store">HUSNA AIJAZ</div>'
+    + '<div class="r-sub">Tailoring &amp; Fabrics</div>'
+    + (data.outlet ? '<div class="r-sub">' + esc(data.outlet) + '</div>' : '')
+    + '</div>\n'
+
+    + '<div class="r-dbl"></div>\n'
+
+    + voidTag
+
+    + '<div class="r-row"><span>Invoice #</span><span class="r-bold">' + esc(String(data.invoiceId)) + '</span></div>\n'
+    + '<div class="r-row"><span>Date</span><span>' + esc(data.invoiceDate) + '</span></div>\n'
+    + '<div class="r-row"><span>Customer</span><span>' + esc(data.customerName) + '</span></div>\n'
+    + '<div class="r-row"><span>Payment</span><span>' + esc(data.paymentType || 'Cash') + '</span></div>\n'
+    + (data.isDoorstep ? '<div class="r-row"><span>Type</span><span>Door Step</span></div>\n' : '')
+    + (data.createdBy ? '<div class="r-row"><span>Served By</span><span>' + esc(data.createdBy) + '</span></div>\n' : '')
+
+    + '<div class="r-line"></div>\n'
+
+    + '<div class="r-center r-bold" style="font-size:11px;margin-bottom:4px">ITEMS</div>\n'
+    + itemsHtml
+
+    + '<div class="r-line"></div>\n'
+
+    + '<div class="r-row"><span>Subtotal</span><span>Rs.' + parseFloat(data.subtotal||0).toLocaleString('en-PK') + '</span></div>\n'
+    + (data.discountPct > 0
+        ? '<div class="r-row"><span>Discount (' + data.discountPct + '%)</span><span>-Rs.' + parseFloat(data.discountAmount||0).toLocaleString('en-PK') + '</span></div>\n'
+        : '')
+
+    + '<div class="r-dbl"></div>\n'
+
+    + '<div class="r-row big"><span>TOTAL</span><span>Rs.' + parseFloat(data.totalAmount||0).toLocaleString('en-PK') + '</span></div>\n'
+    + '<div class="r-row"><span>Paid</span><span>Rs.' + parseFloat(data.amountPayed||0).toLocaleString('en-PK') + '</span></div>\n'
+    + (data.balance > 0
+        ? '<div class="r-row due"><span>BALANCE DUE</span><span>Rs.' + parseFloat(data.balance||0).toLocaleString('en-PK') + '</span></div>\n'
+        : '<div class="r-row" style="font-weight:700"><span>BALANCE</span><span>PAID</span></div>\n')
+
+    + '<div class="r-dbl"></div>\n'
+
+    + (data.trialDate ? '<div class="r-row"><span>Trial Date</span><span class="r-bold">' + esc(data.trialDate) + '</span></div>\n' : '')
+    + (data.invoiceNotes ? '<div class="r-notes">Note: ' + esc(data.invoiceNotes) + '</div>\n' : '')
+
+    + '<div class="r-line"></div>\n'
+
+    + '<div class="r-center" style="padding:8px 0">'
+    + '<div style="font-size:11px;font-weight:700">Thank you!</div>'
+    + '<div class="r-sub">We appreciate your business</div>'
+    + '</div>\n'
+
+    + '<div class="r-footer">' + printed + '</div>\n'
+    + '<div class="r-cut">--- cut here ---</div>\n'
+
+    + '</body>\n</html>');
+
+    w.document.close();
+    w.focus();
+    setTimeout(function(){ w.print(); }, 500);
+};
+
+/* ══════════════════════════════════════════════════════════════════
    printOrderSlip(data)
    Prints a formatted order slip with selected customer measurements.
    Called from Orders.razor → PrintOrderSlip()

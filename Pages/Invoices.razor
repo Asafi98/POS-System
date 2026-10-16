@@ -5,7 +5,7 @@
 @inject IJSRuntime JS
 
 <div class="page-header">
-    <h1>📄 Invoices</h1>
+    <h1>Invoices</h1>
     <p>Search, view and manage all invoices</p>
 </div>
 
@@ -31,8 +31,8 @@
         </div>
         <div class="form-group" style="display:flex;align-items:flex-end;gap:8px">
             <button class="btn btn-primary" style="flex:1" @onclick="Search">Search</button>
-            <button class="btn btn-ghost" @onclick="() => ShowRecovery = true">💳 Record Payment</button>
-            <button class="btn-print" @onclick="PrintList">🖨️</button>
+            <button class="btn btn-ghost" @onclick="() => ShowRecovery = true">Record Payment</button>
+            <button class="btn-print" @onclick="PrintList">Print</button>
         </div>
     </div>
     @if (!string.IsNullOrWhiteSpace(CustomerSearchText))
@@ -57,11 +57,11 @@
                         <td>@i.InvoiceDate.ToString("dd MMM yy")</td>
                         <td>
                             @if (i.InvoiceType == "Recovery")
-                            { <span class="badge badge-success">💳 Recovery</span> }
+                            { <span class="badge badge-success">Recovery</span> }
                             else
-                            { <span class="badge badge-info">🛒 Sale</span> }
+                            { <span class="badge badge-info">Sale</span> }
                         </td>
-                        <td>@i.CustomerName @(i.IsDoorstep?"🏠":"")</td>
+                        <td>@i.CustomerName @(i.IsDoorstep?" (Door Step)":"")</td>
                         <td style="color:var(--ink-muted);font-size:12px">@(i.CustomerPhone ?? "—")</td>
                         <td>@(i.OutletName ?? "—")</td>
                         <td><span class="badge badge-info">@i.PaymentType</span></td>
@@ -89,7 +89,8 @@
             <div class="modal-header">
                 <h2>Invoice #@SelInvoice.InvoiceId</h2>
                 <div style="display:flex;gap:8px">
-                    <button class="btn-print" @onclick="PrintInvoice">🖨️ Print</button>
+                    <button class="btn-print" @onclick="PrintThermal" title="Thermal receipt for customer">Receipt</button>
+                    <button class="btn btn-ghost btn-sm" @onclick="PrintInvoice" title="Full A4 invoice">A4 Print</button>
                     <button class="btn btn-ghost btn-sm" @onclick="() => SelInvoice = null">✕</button>
                 </div>
             </div>
@@ -104,9 +105,9 @@
                     <div>
                         <div class="info-row"><span class="lbl">Invoice Type</span><span class="val">
                             @if (SelInvoice.InvoiceType == "Recovery") 
-                            { <span class="badge badge-success">💳 Payment Recovery</span> }
-                            else 
-                            { <span class="badge badge-info">🛒 Sale</span> }
+                            { <span class="badge badge-success">Payment Recovery</span> }
+                            else
+                            { <span class="badge badge-info">Sale</span> }
                         </span></div>
                         <div class="info-row"><span class="lbl">Payment</span><span class="val">@SelInvoice.PaymentType</span></div>
                         @if (SelInvoice.TrialDate.HasValue) { <div class="info-row"><span class="lbl">Trial Date</span><span class="val">@SelInvoice.TrialDate.Value.ToString("dd MMM yyyy")</span></div> }
@@ -145,7 +146,7 @@
             <div class="modal-footer">
                 @if (!SelInvoice.IsVoid)
                 {
-                    <button class="btn btn-warning btn-sm" @onclick="ShowRefundModal">↩ Refund</button>
+                    <button class="btn btn-warning btn-sm" @onclick="ShowRefundModal">Refund</button>
                     <button class="btn btn-danger btn-sm" @onclick="() => VoidInvoice(SelInvoice.InvoiceId)">Void Invoice</button>
                 }
                 <button class="btn btn-ghost btn-sm" @onclick="() => SelInvoice = null">Close</button>
@@ -192,7 +193,7 @@
     <div class="modal-overlay" @onclick="() => ShowRecovery = false">
         <div class="modal-box" style="max-width:500px" @onclick:stopPropagation>
             <div class="modal-header">
-                <h2>💳 Record Customer Payment</h2>
+                <h2>Record Customer Payment</h2>
                 <button class="btn btn-ghost btn-sm" @onclick="() => ShowRecovery = false">✕</button>
             </div>
             <div class="modal-body">
@@ -237,7 +238,7 @@
                 </div>
             </div>
             <div class="modal-footer">
-                <button class="btn btn-primary" @onclick="ProcessRecovery">✓ Record Payment</button>
+                <button class="btn btn-primary" @onclick="ProcessRecovery">Record Payment</button>
                 <button class="btn btn-ghost" @onclick="() => ShowRecovery = false">Cancel</button>
             </div>
         </div>
@@ -354,6 +355,46 @@
         }
     }
 
+    async Task PrintThermal()
+    {
+        if (SelInvoice == null) return;
+        var items = SelItems.Select(x => new {
+            productName = x.ProductName,
+            unitPrice   = x.UnitPrice,
+            quantity    = x.Quantity,
+            lineTotal   = x.LineTotal,
+            notes       = x.ItemNotes ?? ""
+        });
+        try
+        {
+            await JS.InvokeVoidAsync("printThermalInvoice", new {
+                invoiceId      = SelInvoice.InvoiceId,
+                customerName   = SelInvoice.CustomerName,
+                outlet         = SelInvoice.OutletName ?? "",
+                invoiceDate    = SelInvoice.InvoiceDate.ToString("dd MMM yyyy"),
+                paymentType    = SelInvoice.PaymentType ?? "",
+                trialDate      = SelInvoice.TrialDate?.ToString("dd MMM yyyy") ?? "",
+                createdBy      = SelInvoice.CreatedBy ?? "",
+                isDoorstep     = SelInvoice.IsDoorstep,
+                invoiceType    = SelInvoice.InvoiceType,
+                subtotal       = SelInvoice.Subtotal,
+                discountPct    = SelInvoice.DiscountPct,
+                discountAmount = SelInvoice.DiscountAmount,
+                totalAmount    = SelInvoice.TotalAmount,
+                amountPayed    = SelInvoice.AmountPayed,
+                balance        = SelInvoice.Balance,
+                invoiceNotes   = SelInvoice.InvoiceNotes ?? "",
+                isVoid         = SelInvoice.IsVoid,
+                items          = System.Text.Json.JsonSerializer.Serialize(items)
+            });
+        }
+        catch
+        {
+            Msg = "Print failed. Please ensure pop-ups are enabled.";
+            IsErr = true;
+        }
+    }
+
     // Recovery payment methods
     async Task OnRecCustSearch(ChangeEventArgs e)
     {
@@ -389,7 +430,7 @@
                 RecCustomer.CustomerId, RecCustomer.CustomerName,
                 RecAmount, RecPayMethod, RecLinkedInvoiceId, RecNotes,
                 null /* createdBy - wire to AuthService if needed */);
-            Msg = $"✓ Payment Invoice #{newId} recorded — Rs. {RecAmount:N2} from {RecCustomer.CustomerName}.";
+            Msg = $"Payment Invoice #{newId} recorded — Rs. {RecAmount:N2} from {RecCustomer.CustomerName}.";
             IsErr = false;
             ShowRecovery = false;
             RecCustomer = null; RecCustSearch = ""; RecAmount = 0; RecLinkedInvoiceId = null; RecNotes = "";
