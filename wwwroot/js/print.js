@@ -507,7 +507,7 @@ window.printThermalInvoice = function (data) {
     var branchLabel = '';
     if (data.branch) {
         var b = data.branch.toLowerCase();
-        if (b === 'bukhari') branchLabel = 'Bukhari Branch';
+        if (b === 'bukhari' || b === 'newbranch') branchLabel = 'Bukhari Branch';
         else if (b === 'malir') branchLabel = 'Malir Branch';
         else branchLabel = esc(data.branch) + ' Branch';
     }
