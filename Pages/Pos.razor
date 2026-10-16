@@ -4,6 +4,7 @@
 @inject InvoiceService InvoiceSvc
 @inject LookupService LookupSvc
 @inject IJSRuntime JS
+@inject BranchContext Branch
 
 <div class="page-header"><h1>🛒 New Sale</h1></div>
 @if (!string.IsNullOrEmpty(Msg)) { <div class="alert @(IsErr?"alert-error":"alert-success")">@Msg</div> }
@@ -356,14 +357,12 @@
     {
         try
         {
-            // Fetch the newly created invoice details
             var invoice = await InvoiceSvc.GetByIdAsync(invoiceId);
             if (invoice == null) return;
 
-            // Fetch the invoice items
             var items = await InvoiceSvc.GetItemsAsync(invoiceId);
+            var deliveryDt = await InvoiceSvc.GetDeliveryDateAsync(invoiceId);
 
-            // Prepare items data for printing
             var itemsData = items.Select(x => new {
                 productName = x.ProductName,
                 unitPrice   = x.UnitPrice,
@@ -372,14 +371,14 @@
                 notes       = x.ItemNotes ?? ""
             });
 
-            // Call JavaScript to open print window with invoice
-            await JS.InvokeVoidAsync("printInvoice", new {
+            await JS.InvokeVoidAsync("printThermalInvoice", new {
                 invoiceId      = invoice.InvoiceId,
                 customerName   = invoice.CustomerName,
                 outlet         = invoice.OutletName ?? "",
                 invoiceDate    = invoice.InvoiceDate.ToString("dd MMM yyyy"),
                 paymentType    = invoice.PaymentType ?? "",
                 trialDate      = invoice.TrialDate?.ToString("dd MMM yyyy") ?? "",
+                deliveryDate   = deliveryDt?.ToString("dd MMM yyyy") ?? "",
                 createdBy      = invoice.CreatedBy ?? "",
                 isDoorstep     = invoice.IsDoorstep,
                 invoiceType    = invoice.InvoiceType,
@@ -391,12 +390,12 @@
                 balance        = invoice.Balance,
                 invoiceNotes   = invoice.InvoiceNotes ?? "",
                 isVoid         = invoice.IsVoid,
+                branch         = Branch.SelectedBranch,
                 items          = System.Text.Json.JsonSerializer.Serialize(itemsData)
             });
         }
         catch (Exception ex)
         {
-            // Silently fail - sale already completed successfully
             Console.WriteLine($"Auto-print failed: {ex.Message}");
         }
     }
