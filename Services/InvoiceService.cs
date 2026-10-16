@@ -149,6 +149,14 @@ public class InvoiceService
             WHERE i.invoice_id=@id", new { id });
     }
 
+    public async Task<DateTime?> GetDeliveryDateAsync(int invoiceId)
+    {
+        using var conn = _db.CreateConnection();
+        return await conn.QueryFirstOrDefaultAsync<DateTime?>(
+            "SELECT delivery_date FROM orders WHERE invoice_id=@id LIMIT 1",
+            new { id = invoiceId });
+    }
+
     public async Task<List<InvoiceItem>> GetItemsAsync(int invoiceId)
     {
         using var conn = _db.CreateConnection();

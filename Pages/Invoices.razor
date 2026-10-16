@@ -3,6 +3,7 @@
 @inject CustomerService CustomerSvc
 @inject LookupService LookupSvc
 @inject IJSRuntime JS
+@inject BranchContext Branch
 
 <div class="page-header">
     <h1>Invoices</h1>
@@ -282,10 +283,13 @@
 
     async Task OnCustomerSearchKeyDown(KeyboardEventArgs e) { if (e.Key == "Enter") await Search(); }
 
+    DateTime? SelDeliveryDate;
+
     async Task ViewInvoice(Invoice i)
     {
         SelInvoice = i;
         SelItems = await InvoiceSvc.GetItemsAsync(i.InvoiceId);
+        SelDeliveryDate = await InvoiceSvc.GetDeliveryDateAsync(i.InvoiceId);
         RefundChecked = SelItems.ToDictionary(x => x.ItemId, x => false);
     }
 
@@ -374,6 +378,7 @@
                 invoiceDate    = SelInvoice.InvoiceDate.ToString("dd MMM yyyy"),
                 paymentType    = SelInvoice.PaymentType ?? "",
                 trialDate      = SelInvoice.TrialDate?.ToString("dd MMM yyyy") ?? "",
+                deliveryDate   = SelDeliveryDate?.ToString("dd MMM yyyy") ?? "",
                 createdBy      = SelInvoice.CreatedBy ?? "",
                 isDoorstep     = SelInvoice.IsDoorstep,
                 invoiceType    = SelInvoice.InvoiceType,
@@ -385,6 +390,7 @@
                 balance        = SelInvoice.Balance,
                 invoiceNotes   = SelInvoice.InvoiceNotes ?? "",
                 isVoid         = SelInvoice.IsVoid,
+                branch         = Branch.SelectedBranch,
                 items          = System.Text.Json.JsonSerializer.Serialize(items)
             });
         }

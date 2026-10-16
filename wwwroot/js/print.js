@@ -498,42 +498,62 @@ window.printThermalInvoice = function (data) {
             idx++;
         });
     } else {
-        itemsHtml = '<div style="text-align:center;padding:8px 0;font-style:italic">No items</div>';
+        itemsHtml = '<div style="text-align:center;padding:8px 0;font-style:italic;font-weight:900">No items</div>';
     }
 
     var printed = new Date().toLocaleString('en-PK', {day:'2-digit',month:'short',year:'numeric',hour:'2-digit',minute:'2-digit'});
     var voidTag = data.isVoid ? '<div class="r-void">*** VOID ***</div>' : '';
 
-    w.document.write('<!DOCTYPE html>\n<html lang="en">\n<head>\n<meta charset="UTF-8">\n'
+    var branchLabel = '';
+    if (data.branch) {
+        var b = data.branch.toLowerCase();
+        if (b === 'bukhari') branchLabel = 'Bukhari Branch';
+        else if (b === 'malir') branchLabel = 'Malir Branch';
+        else branchLabel = esc(data.branch) + ' Branch';
+    }
+
+    var datesHtml = '';
+    if (data.trialDate || data.deliveryDate) {
+        datesHtml = '<div class="r-dates">';
+        if (data.trialDate)    datesHtml += '<div><span>TRIAL: </span>' + esc(data.trialDate) + '</div>';
+        if (data.deliveryDate) datesHtml += '<div><span>DELIVERY: </span>' + esc(data.deliveryDate) + '</div>';
+        datesHtml += '</div>';
+    }
+
+    var html = '<!DOCTYPE html>\n<html lang="en">\n<head>\n<meta charset="UTF-8">\n'
     + '<title>Receipt #' + esc(String(data.invoiceId)) + '</title>\n'
     + '<style>\n'
     + '*{box-sizing:border-box;margin:0;padding:0}\n'
     + '@page{size:80mm auto;margin:0}\n'
-    + 'body{font-family:"Courier New",Courier,monospace;font-size:12px;color:#000;background:#fff;'
-    + 'width:80mm;max-width:80mm;padding:6mm 4mm;line-height:1.4}\n'
+    + 'body{font-family:"Courier New",Courier,monospace;font-size:13px;color:#000;background:#fff;'
+    + 'width:80mm;max-width:80mm;padding:6mm 4mm;line-height:1.4;-webkit-print-color-adjust:exact}\n'
     + '.r-center{text-align:center}\n'
     + '.r-right{text-align:right}\n'
-    + '.r-bold{font-weight:700}\n'
-    + '.r-store{font-size:16px;font-weight:900;letter-spacing:1px;margin-bottom:2px}\n'
-    + '.r-sub{font-size:10px;color:#333}\n'
+    + '.r-bold{font-weight:900}\n'
+    + '.r-store{font-size:18px;font-weight:900;letter-spacing:1px;margin-bottom:1px}\n'
+    + '.r-tagline{font-size:11px;font-weight:700;font-style:italic;color:#000}\n'
+    + '.r-branch{font-size:10px;font-weight:900;color:#000;text-transform:uppercase;letter-spacing:1px;margin-top:2px}\n'
     + '.r-line{border-top:1px dashed #000;margin:6px 0}\n'
     + '.r-dbl{border-top:2px solid #000;margin:6px 0}\n'
-    + '.r-row{display:flex;justify-content:space-between;padding:2px 0;font-size:11px}\n'
-    + '.r-row.big{font-size:13px;font-weight:900}\n'
-    + '.r-row.due{font-size:13px;font-weight:900}\n'
+    + '.r-row{display:flex;justify-content:space-between;padding:2px 0;font-size:12px;font-weight:700;color:#000}\n'
+    + '.r-row.big{font-size:14px;font-weight:900}\n'
+    + '.r-row.due{font-size:14px;font-weight:900}\n'
     + '.r-item{margin-bottom:4px}\n'
-    + '.r-item-name{font-size:11px;font-weight:700}\n'
-    + '.r-item-detail{display:flex;justify-content:space-between;font-size:10px;color:#333;padding-left:10px}\n'
+    + '.r-item-name{font-size:12px;font-weight:900;color:#000}\n'
+    + '.r-item-detail{display:flex;justify-content:space-between;font-size:11px;color:#000;font-weight:700;padding-left:10px}\n'
     + '.r-void{text-align:center;font-size:16px;font-weight:900;padding:6px 0;letter-spacing:2px}\n'
-    + '.r-notes{font-size:10px;color:#333;padding:4px 0;font-style:italic;word-wrap:break-word}\n'
-    + '.r-footer{text-align:center;font-size:9px;color:#555;margin-top:8px}\n'
-    + '.r-cut{border-top:1px dashed #000;margin-top:12px;padding-top:4px;text-align:center;font-size:8px;color:#999}\n'
+    + '.r-notes{font-size:11px;color:#000;font-weight:700;padding:4px 0;font-style:italic;word-wrap:break-word}\n'
+    + '.r-footer{text-align:center;font-size:10px;color:#000;font-weight:700;margin-top:8px}\n'
+    + '.r-cut{border-top:1px dashed #000;margin-top:12px;padding-top:4px;text-align:center;font-size:9px;color:#000}\n'
+    + '.r-dates{margin:4px 0;padding:6px 0;border:1px solid #000;text-align:center}\n'
+    + '.r-dates div{font-size:12px;font-weight:900;color:#000;padding:2px 0}\n'
+    + '.r-dates span{font-size:10px;font-weight:700}\n'
     + '</style>\n</head>\n<body>\n'
 
     + '<div class="r-center">'
     + '<div class="r-store">HUSNA AIJAZ</div>'
-    + '<div class="r-sub">Tailoring &amp; Fabrics</div>'
-    + (data.outlet ? '<div class="r-sub">' + esc(data.outlet) + '</div>' : '')
+    + '<div class="r-tagline">Simply Elegant</div>'
+    + (branchLabel ? '<div class="r-branch">' + branchLabel + '</div>' : '')
     + '</div>\n'
 
     + '<div class="r-dbl"></div>\n'
@@ -549,7 +569,7 @@ window.printThermalInvoice = function (data) {
 
     + '<div class="r-line"></div>\n'
 
-    + '<div class="r-center r-bold" style="font-size:11px;margin-bottom:4px">ITEMS</div>\n'
+    + '<div class="r-center r-bold" style="font-size:12px;margin-bottom:4px">ITEMS</div>\n'
     + itemsHtml
 
     + '<div class="r-line"></div>\n'
@@ -565,25 +585,27 @@ window.printThermalInvoice = function (data) {
     + '<div class="r-row"><span>Paid</span><span>Rs.' + parseFloat(data.amountPayed||0).toLocaleString('en-PK') + '</span></div>\n'
     + (data.balance > 0
         ? '<div class="r-row due"><span>BALANCE DUE</span><span>Rs.' + parseFloat(data.balance||0).toLocaleString('en-PK') + '</span></div>\n'
-        : '<div class="r-row" style="font-weight:700"><span>BALANCE</span><span>PAID</span></div>\n')
+        : '<div class="r-row" style="font-weight:900"><span>BALANCE</span><span>PAID</span></div>\n')
 
     + '<div class="r-dbl"></div>\n'
 
-    + (data.trialDate ? '<div class="r-row"><span>Trial Date</span><span class="r-bold">' + esc(data.trialDate) + '</span></div>\n' : '')
+    + datesHtml
+
     + (data.invoiceNotes ? '<div class="r-notes">Note: ' + esc(data.invoiceNotes) + '</div>\n' : '')
 
     + '<div class="r-line"></div>\n'
 
     + '<div class="r-center" style="padding:8px 0">'
-    + '<div style="font-size:11px;font-weight:700">Thank you!</div>'
-    + '<div class="r-sub">We appreciate your business</div>'
+    + '<div style="font-size:12px;font-weight:900">Thank you!</div>'
+    + '<div style="font-size:10px;font-weight:700">We appreciate your business</div>'
     + '</div>\n'
 
     + '<div class="r-footer">' + printed + '</div>\n'
     + '<div class="r-cut">--- cut here ---</div>\n'
 
-    + '</body>\n</html>');
+    + '</body>\n</html>';
 
+    w.document.write(html);
     w.document.close();
     w.focus();
     setTimeout(function(){ w.print(); }, 500);
