@@ -809,27 +809,57 @@ public class MeasurementService
     private readonly DbConnectionFactory _db;
     public MeasurementService(DbConnectionFactory db) => _db = db;
 
+    public async Task<MeasurementDashboardStats> GetDashboardStatsAsync()
+    {
+        using var conn = _db.CreateConnection();
+        return await conn.QuerySingleAsync<MeasurementDashboardStats>(@"
+            SELECT
+              (SELECT COUNT(DISTINCT customerid) FROM (
+                SELECT customerid FROM shirt UNION
+                SELECT customerid FROM pant UNION
+                SELECT customerid FROM waistcoat UNION
+                SELECT customerid FROM shalwar_kameez UNION
+                SELECT customerid FROM coat UNION
+                SELECT customerid FROM suit_2piece
+              ) t) AS TotalCustomers,
+              (SELECT COUNT(*) FROM shirt) +
+              (SELECT COUNT(*) FROM pant) +
+              (SELECT COUNT(*) FROM waistcoat) +
+              (SELECT COUNT(*) FROM shalwar_kameez) +
+              (SELECT COUNT(*) FROM coat) +
+              (SELECT COUNT(*) FROM suit_2piece) AS TotalSizes,
+              (SELECT COUNT(*) FROM measurement_scans) AS TotalFiles,
+              ((SELECT COUNT(*) FROM shirt) > 0) +
+              ((SELECT COUNT(*) FROM pant) > 0) +
+              ((SELECT COUNT(*) FROM waistcoat) > 0) +
+              ((SELECT COUNT(*) FROM shalwar_kameez) > 0) +
+              ((SELECT COUNT(*) FROM coat) > 0) +
+              ((SELECT COUNT(*) FROM suit_2piece) > 0) AS ArticleTypes");
+    }
+
     public async Task<ShirtMeasurement?> GetShirtAsync(int customerId)
     {
         using var conn = _db.CreateConnection();
         return await conn.QueryFirstOrDefaultAsync<ShirtMeasurement>(@"
             SELECT id AS Id, customerid AS CustomerId, length AS Length, chest AS Chest,
                    waist AS Waist, hips AS Hips, shoulder AS Shoulder, sleeve AS Sleeve,
-                   collar AS Collar, cuff AS Cuff, comments AS Comments
+                   collar AS Collar, cuff AS Cuff, bicep AS Bicep, forearm AS Forearm,
+                   comments AS Comments
             FROM shirt WHERE customerid=@id", new { id = customerId });
     }
 
     public async Task SaveShirtAsync(ShirtMeasurement m)
     {
         using var conn = _db.CreateConnection();
-        await conn.ExecuteAsync(@"INSERT INTO shirt(customerid,length,chest,waist,hips,shoulder,sleeve,collar,cuff,comments)
+        await conn.ExecuteAsync(@"INSERT INTO shirt(customerid,length,chest,waist,hips,shoulder,sleeve,collar,cuff,bicep,forearm,comments)
             VALUES(@CustomerId,NULLIF(@Length,''),NULLIF(@Chest,''),NULLIF(@Waist,''),
             NULLIF(@Hips,''),NULLIF(@Shoulder,''),NULLIF(@Sleeve,''),
-            NULLIF(@Collar,''),NULLIF(@Cuff,''),NULLIF(@Comments,''))
+            NULLIF(@Collar,''),NULLIF(@Cuff,''),NULLIF(@Bicep,''),NULLIF(@Forearm,''),NULLIF(@Comments,''))
             ON DUPLICATE KEY UPDATE
             length=VALUES(length),chest=VALUES(chest),waist=VALUES(waist),
             hips=VALUES(hips),shoulder=VALUES(shoulder),sleeve=VALUES(sleeve),
-            collar=VALUES(collar),cuff=VALUES(cuff),comments=VALUES(comments)", Safe(m));
+            collar=VALUES(collar),cuff=VALUES(cuff),bicep=VALUES(bicep),forearm=VALUES(forearm),
+            comments=VALUES(comments)", Safe(m));
     }
 
     public async Task<PantMeasurement?> GetPantAsync(int customerId)
@@ -1118,16 +1148,18 @@ public class DashboardService
         return r.ToList();
     }
 
-    public async Task<Dictionary<int, decimal>> GetMonthlyExpensesAsync(int month, int year)
+    public async Task<List<DailyExpenseDetail>> GetMonthlyExpensesAsync(int month, int year)
     {
         using var conn = _db.CreateConnection();
-        var r = await conn.QueryAsync<(int Day, decimal Amount)>(@"
-            SELECT DAY(expense_date) AS Day, SUM(expense_amount) AS Amount
-            FROM expenses
+        return (await conn.QueryAsync<DailyExpenseDetail>(@"
+            SELECT DAY(expense_date) AS Day,
+                   SUM(expense_amount) AS TotalAmount,
+                   GROUP_CONCAT(CONCAT(IFNULL(et.type_name, e.expense_type), ': Rs. ', FORMAT(e.expense_amount,0)) SEPARATOR ' | ') AS Breakdown
+            FROM expenses e
+            LEFT JOIN expense_types et ON e.expense_type_id=et.expense_type_id
             WHERE MONTH(expense_date)=@m AND YEAR(expense_date)=@y
             GROUP BY DAY(expense_date)",
-            new { m = month, y = year });
-        return r.ToDictionary(x => x.Day, x => x.Amount);
+            new { m = month, y = year })).AsList();
     }
 
     public async Task<List<TopProduct>> GetTopProductsAsync(int topN = 5)

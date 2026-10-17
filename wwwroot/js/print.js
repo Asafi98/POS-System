@@ -612,6 +612,40 @@ window.printThermalInvoice = function (data) {
 };
 
 /* ══════════════════════════════════════════════════════════════════
+   printScanImage(dataUri, isPdf, garmentType, customerName)
+   Prints just the scanned size form image/PDF in a new window.
+══════════════════════════════════════════════════════════════════ */
+window.printScanImage = function (dataUri, isPdf, garmentType, customerName) {
+    var w = window.open('', '_blank', 'width=800,height=600');
+    var html = '<!DOCTYPE html><html><head><meta charset="UTF-8">'
+    + '<title>' + esc(garmentType) + ' Scan - ' + esc(customerName) + '</title>'
+    + '<style>'
+    + '*{box-sizing:border-box;margin:0;padding:0}'
+    + '@page{margin:10mm}'
+    + 'body{font-family:system-ui,sans-serif;padding:20px;text-align:center}'
+    + '.header{font-size:16px;font-weight:700;margin-bottom:4px}'
+    + '.sub{font-size:12px;color:#555;margin-bottom:16px}'
+    + 'img{max-width:100%;max-height:85vh;border:1px solid #ccc;border-radius:4px}'
+    + 'embed{width:100%;height:85vh;border:1px solid #ccc;border-radius:4px}'
+    + '@media print{body{padding:0}.header,.sub{text-align:center}img{max-height:none;width:100%}}'
+    + '</style></head><body>'
+    + '<div class="header">' + esc(customerName) + ' — ' + esc(garmentType) + '</div>'
+    + '<div class="sub">Scanned Size Form</div>';
+
+    if (isPdf) {
+        html += '<embed src="' + dataUri + '" type="application/pdf">';
+    } else {
+        html += '<img src="' + dataUri + '" alt="Scanned form">';
+    }
+
+    html += '</body></html>';
+    w.document.write(html);
+    w.document.close();
+    w.focus();
+    setTimeout(function(){ w.print(); }, 500);
+};
+
+/* ══════════════════════════════════════════════════════════════════
    printOrderSlip(data)
    Prints a formatted order slip with selected customer measurements.
    Called from Orders.razor → PrintOrderSlip()
