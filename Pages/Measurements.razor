@@ -602,13 +602,20 @@
         ShowPrint = true;
     }
 
-    void ViewScan(string garmentType)
+    async Task ViewScan(string garmentType)
     {
         var scan = Scans.GetValueOrDefault(garmentType);
         if (scan == null) return;
-        ViewerScan = scan;
-        ViewerGarment = garmentType;
-        ShowScanViewer = true;
+        if (scan.IsPdf)
+        {
+            await JS.InvokeVoidAsync("openScanViewer", scan.DataUri, true);
+        }
+        else
+        {
+            ViewerScan = scan;
+            ViewerGarment = garmentType;
+            ShowScanViewer = true;
+        }
     }
 
     async Task PrintScanOnly(string garmentType)

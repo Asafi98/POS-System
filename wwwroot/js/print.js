@@ -612,10 +612,32 @@ window.printThermalInvoice = function (data) {
 };
 
 /* ══════════════════════════════════════════════════════════════════
+   dataUriToBlob(dataUri) — convert base64 data URI to Blob URL
+══════════════════════════════════════════════════════════════════ */
+function dataUriToBlob(dataUri) {
+    var parts = dataUri.split(',');
+    var mime = parts[0].match(/:(.*?);/)[1];
+    var raw = atob(parts[1]);
+    var arr = new Uint8Array(raw.length);
+    for (var i = 0; i < raw.length; i++) arr[i] = raw.charCodeAt(i);
+    return URL.createObjectURL(new Blob([arr], { type: mime }));
+}
+
+/* ══════════════════════════════════════════════════════════════════
    printScanImage(dataUri, isPdf, garmentType, customerName)
    Prints just the scanned size form image/PDF in a new window.
 ══════════════════════════════════════════════════════════════════ */
 window.printScanImage = function (dataUri, isPdf, garmentType, customerName) {
+    var blobUrl = dataUriToBlob(dataUri);
+
+    if (isPdf) {
+        var w = window.open(blobUrl, '_blank');
+        if (w) {
+            w.onload = function () { setTimeout(function () { w.print(); }, 600); };
+        }
+        return;
+    }
+
     var w = window.open('', '_blank', 'width=800,height=600');
     var html = '<!DOCTYPE html><html><head><meta charset="UTF-8">'
     + '<title>' + esc(garmentType) + ' Scan - ' + esc(customerName) + '</title>'
@@ -625,24 +647,27 @@ window.printScanImage = function (dataUri, isPdf, garmentType, customerName) {
     + 'body{font-family:system-ui,sans-serif;padding:20px;text-align:center}'
     + '.header{font-size:16px;font-weight:700;margin-bottom:4px}'
     + '.sub{font-size:12px;color:#555;margin-bottom:16px}'
-    + 'img{max-width:100%;max-height:85vh;border:1px solid #ccc;border-radius:4px}'
-    + 'embed{width:100%;height:85vh;border:1px solid #ccc;border-radius:4px}'
-    + '@media print{body{padding:0}.header,.sub{text-align:center}img{max-height:none;width:100%}}'
+    + 'img{max-width:100%;max-height:85vh}'
+    + '@media print{body{padding:0}img{max-height:none;width:100%}}'
     + '</style></head><body>'
     + '<div class="header">' + esc(customerName) + ' — ' + esc(garmentType) + '</div>'
-    + '<div class="sub">Scanned Size Form</div>';
+    + '<div class="sub">Scanned Size Form</div>'
+    + '<img src="' + blobUrl + '" alt="Scanned form">'
+    + '</body></html>';
 
-    if (isPdf) {
-        html += '<embed src="' + dataUri + '" type="application/pdf">';
-    } else {
-        html += '<img src="' + dataUri + '" alt="Scanned form">';
-    }
-
-    html += '</body></html>';
     w.document.write(html);
     w.document.close();
     w.focus();
     setTimeout(function(){ w.print(); }, 500);
+};
+
+/* ══════════════════════════════════════════════════════════════════
+   openScanViewer(dataUri, isPdf)
+   Opens scan in a new tab for viewing. For PDFs, uses blob URL directly.
+══════════════════════════════════════════════════════════════════ */
+window.openScanViewer = function (dataUri, isPdf) {
+    var blobUrl = dataUriToBlob(dataUri);
+    window.open(blobUrl, '_blank');
 };
 
 /* ══════════════════════════════════════════════════════════════════
