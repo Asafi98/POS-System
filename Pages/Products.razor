@@ -3,7 +3,7 @@
 @inject LookupService LookupSvc
 @inject IJSRuntime JS
 
-<div class="page-header"><h1>🏷️ Products</h1><p>Manage your product catalogue — generate and print barcodes</p></div>
+<div class="page-header"><h1>Products</h1><p>Manage your product catalogue — generate and print barcodes</p></div>
 @if (!string.IsNullOrEmpty(Msg)) { <div class="alert @(IsErr?"alert-error":"alert-success")">@Msg</div> }
 
 <div class="split-layout">
@@ -11,14 +11,13 @@
         <div class="card" style="padding:12px">
             <div style="display:flex;gap:10px">
                 <input class="form-control" placeholder="Search by name, category or barcode..."
-                       value="@Search"
-                       @oninput="e => { Search = e.Value?.ToString() ?? string.Empty; Filter(); }" />
+                       @ref="_searchRef" />
                 <select class="form-control" style="width:160px"
                         @onchange="e => { CatFilter = e.Value?.ToString() ?? string.Empty; Filter(); }">
                     <option value="">All Categories</option>
                     @foreach (var c in Categories) { <option value="@c.CatName">@c.CatName</option> }
                 </select>
-                <button class="btn-print" @onclick='() => JS.InvokeVoidAsync("printElement","productsPrintArea")'>🖨️</button>
+                <button class="btn-print" @onclick='() => JS.InvokeVoidAsync("printElement","productsPrintArea")'>Print</button>
             </div>
         </div>
         <div class="card" id="productsPrintArea">
@@ -44,7 +43,7 @@
                                     @if (!string.IsNullOrEmpty(prod.ProBarcode))
                                     {
                                         <span style="font-family:monospace;font-size:12px;color:var(--ink-muted)">@prod.ProBarcode</span>
-                                        <button class="btn btn-ghost btn-sm" style="margin-left:4px" @onclick="() => ShowBarcode(prod)">🖨️</button>
+                                        <button class="btn btn-ghost btn-sm" style="margin-left:4px" @onclick="() => ShowBarcode(prod)">Print</button>
                                     }
                                     else
                                     {
@@ -91,7 +90,7 @@
                 <label>Barcode / SKU</label>
                 <div style="display:flex;gap:8px">
                     <input class="form-control" @bind="F.ProBarcode" placeholder="e.g. SKU-001" style="font-family:monospace" />
-                    <button class="btn btn-warning btn-sm" style="white-space:nowrap" @onclick="GenerateBarcodeForForm">⚡ Gen</button>
+                    <button class="btn btn-warning btn-sm" style="white-space:nowrap" @onclick="GenerateBarcodeForForm">Gen</button>
                 </div>
             </div>
             <div class="form-group"><label>Description (optional)</label><textarea class="form-control" rows="2" @bind="F.ProDescription"></textarea></div>
@@ -125,14 +124,39 @@
                 </div>
             </div>
             <div class="modal-footer">
-                <button class="btn btn-primary" @onclick='() => JS.InvokeVoidAsync("printElement","barcodePrintArea")'>🖨️ Print Barcode</button>
+                <button class="btn btn-primary" @onclick='() => JS.InvokeVoidAsync("printElement","barcodePrintArea")'>Print Barcode</button>
                 <button class="btn btn-ghost" @onclick="() => PrintProduct = null">Close</button>
             </div>
         </div>
     </div>
 }
 
+@implements IAsyncDisposable
+
 @code {
+    ElementReference _searchRef;
+    DotNetObjectReference<Products>? _dotNetRef;
+    bool _jsInit;
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender && !_jsInit)
+        {
+            _dotNetRef = DotNetObjectReference.Create(this);
+            await JS.InvokeVoidAsync("blazorDebounce.init", _searchRef, _dotNetRef, "OnSearchDebounced", 300);
+            _jsInit = true;
+        }
+    }
+
+    [JSInvokable]
+    public void OnSearchDebounced(string value)
+    {
+        Search = value;
+        Filter();
+        StateHasChanged();
+    }
+
+    public ValueTask DisposeAsync() { _dotNetRef?.Dispose(); return ValueTask.CompletedTask; }
     record BarSegment(bool IsBar, bool Wide);
 
     List<Product> AllProducts = new(), FilteredProducts = new();

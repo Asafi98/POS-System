@@ -2,7 +2,7 @@
 @inject SupplierService SupplierSvc
 @inject IJSRuntime JS
 
-<div class="page-header"><h1>🚚 Suppliers</h1><p>Manage vendors and track payments</p></div>
+<div class="page-header"><h1>Suppliers</h1><p>Manage vendors and track payments</p></div>
 @if (!string.IsNullOrEmpty(Msg)) { <div class="alert @(IsErr?"alert-error":"alert-success")">@Msg</div> }
 
 <div class="split-layout">
@@ -10,9 +10,8 @@
         <div class="card" style="padding:12px">
             <div style="display:flex;gap:10px">
                 <input class="form-control" placeholder="Search supplier..."
-                       value="@Search"
-                       @oninput="e => { Search = e.Value?.ToString() ?? string.Empty; Filter(); }" />
-                <button class="btn-print" @onclick='() => JS.InvokeVoidAsync("printElement","suppliersPrintArea")'>🖨️ Print</button>
+                       @ref="_searchRef" />
+                <button class="btn-print" @onclick='() => JS.InvokeVoidAsync("printElement","suppliersPrintArea")'>Print</button>
             </div>
         </div>
         <div class="card" id="suppliersPrintArea">
@@ -24,7 +23,12 @@
                         {
                             var vv = v;
                             <tr>
-                                <td style="font-weight:500">@vv.VendorName</td>
+                                <td>
+                                    <div style="display:flex;align-items:center;gap:10px">
+                                        <div class="cust-avatar" style="width:32px;height:32px;font-size:12px;background:var(--blue-tint);color:var(--blue)">@vv.VendorName[..1].ToUpper()</div>
+                                        <span style="font-weight:600">@vv.VendorName</span>
+                                    </div>
+                                </td>
                                 <td>@vv.VendorPhone</td>
                                 <td style="color:var(--ink-muted);font-size:12px">@(vv.VendorLocation ?? "—")</td>
                                 <td><span class="badge badge-info">@(vv.VendorCategory ?? "—")</span></td>
@@ -72,7 +76,7 @@
             <div class="modal-header">
                 <h2>@SelVendor.VendorName — Payment History</h2>
                 <div style="display:flex;gap:8px">
-                    <button class="btn-print" @onclick='() => JS.InvokeVoidAsync("printElement","vendorDetailPrint")'>🖨️ Print</button>
+                    <button class="btn-print" @onclick='() => JS.InvokeVoidAsync("printElement","vendorDetailPrint")'>Print</button>
                     <button class="btn btn-ghost btn-sm" @onclick="() => SelVendor = null">✕</button>
                 </div>
             </div>
@@ -133,7 +137,32 @@
     </div>
 }
 
+@implements IAsyncDisposable
+
 @code {
+    ElementReference _searchRef;
+    DotNetObjectReference<Suppliers>? _dotNetRef;
+    bool _jsInit;
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender && !_jsInit)
+        {
+            _dotNetRef = DotNetObjectReference.Create(this);
+            await JS.InvokeVoidAsync("blazorDebounce.init", _searchRef, _dotNetRef, "OnSearchDebounced", 300);
+            _jsInit = true;
+        }
+    }
+
+    [JSInvokable]
+    public void OnSearchDebounced(string value)
+    {
+        Search = value;
+        Filter();
+        StateHasChanged();
+    }
+
+    public ValueTask DisposeAsync() { _dotNetRef?.Dispose(); return ValueTask.CompletedTask; }
     List<Vendor> AllVendors = new(), FilteredVendors = new();
     List<VendorPayment> VendorPayHistory = new();
     Vendor F = new();

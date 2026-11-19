@@ -42,7 +42,7 @@
 <div class="card" style="padding:12px;margin-bottom:14px">
     <div class="autocomplete-wrap" style="max-width:400px">
         <input class="form-control" placeholder="Search customer by name or phone..."
-               value="@Search" @oninput="OnSearch" />
+               @ref="_searchRef" />
         @if (Results.Any())
         {
             <div class="autocomplete-list">
@@ -431,7 +431,32 @@
     </div>
 }
 
+@implements IAsyncDisposable
+
 @code {
+    ElementReference _searchRef;
+    DotNetObjectReference<Measurements>? _dotNetRef;
+    bool _jsInit;
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender && !_jsInit)
+        {
+            _dotNetRef = DotNetObjectReference.Create(this);
+            await JS.InvokeVoidAsync("blazorDebounce.init", _searchRef, _dotNetRef, "OnSearchDebounced", 300);
+            _jsInit = true;
+        }
+    }
+
+    [JSInvokable]
+    public async Task OnSearchDebounced(string value)
+    {
+        Search = value;
+        Results = Search.Length >= 2 ? await CustomerSvc.SearchAsync(Search) : new();
+        StateHasChanged();
+    }
+
+    public ValueTask DisposeAsync() { _dotNetRef?.Dispose(); return ValueTask.CompletedTask; }
     record MeasRow(string Label, string? Value);
     record GarmentCard(string Name, int TabIndex, List<MeasRow> Rows, bool HasScan);
     class PrintModel { public string GarmentType=""; public List<MeasRow> Rows=new(); public string? Comments; public string? ScanDataUri; public bool ScanIsPdf; }
@@ -443,7 +468,6 @@
     string Search="", Msg=""; bool IsErr, ShowPrint, ShowScanViewer;
     MeasurementScan? ViewerScan; string ViewerGarment="";
     List<Customer> Results=new();
-    readonly Debouncer _searchDebounce = new();
     Customer? SelCustomer;
     int Tab;
     string LastOrderInfo="";
@@ -501,16 +525,6 @@
             new("T. Inner",Suit.TInnerLength),new("T. Thigh",Suit.TThigh),new("T. Bottom",Suit.TBottom)},
             Scans.GetValueOrDefault(GSuit2Piece)!=null)
     };
-
-    async Task OnSearch(ChangeEventArgs e)
-    {
-        Search = e.Value?.ToString() ?? "";
-        await _searchDebounce.DebounceAsync(async () =>
-        {
-            Results = Search.Length >= 2 ? await CustomerSvc.SearchAsync(Search) : new();
-            StateHasChanged();
-        });
-    }
 
     async Task SelectCustomer(Customer c)
     {

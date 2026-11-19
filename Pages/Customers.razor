@@ -13,8 +13,7 @@
     <div>
         <div class="card" style="padding:12px">
             <input class="form-control" placeholder="Search by name or phone..."
-                   value="@Search"
-                   @oninput="e => { Search = e.Value?.ToString() ?? string.Empty; Filter(); }" />
+                   @ref="_searchRef" />
         </div>
         <div class="card" id="customersPrintArea">
             <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px">
@@ -29,7 +28,12 @@
                         {
                             var cust = c;
                             <tr>
-                                <td style="font-weight:500">@cust.CustomerName</td>
+                                <td>
+                                    <div style="display:flex;align-items:center;gap:10px">
+                                        <div class="cust-avatar" style="width:32px;height:32px;font-size:12px">@cust.CustomerName[..1].ToUpper()</div>
+                                        <span style="font-weight:600">@cust.CustomerName</span>
+                                    </div>
+                                </td>
                                 <td>@cust.CustomerPhone</td>
                                 <td style="color:var(--ink-muted)">@(cust.CustomerEmail ?? "—")</td>
                                 <td style="font-size:12px;color:var(--gold-deep);font-weight:600">@cust.DateAcquired.ToString("dd MMM yyyy")</td>
@@ -76,34 +80,47 @@
     <div class="modal-overlay" @onclick="() => ViewedCustomer = null">
         <div class="modal-box md" @onclick:stopPropagation>
             <div class="modal-header">
-                <h2>@ViewedCustomer.CustomerName</h2>
+                <div style="display:flex;align-items:center;gap:12px">
+                    <div class="cust-avatar" style="width:44px;height:44px;font-size:16px">@ViewedCustomer.CustomerName[..1].ToUpper()</div>
+                    <div>
+                        <h2>@ViewedCustomer.CustomerName</h2>
+                        <div style="font-size:12px;color:var(--ink-muted)">Customer since @ViewedCustomer.CreatedAt.ToString("MMM yyyy")</div>
+                    </div>
+                </div>
                 <div style="display:flex;gap:8px">
                     <button class="btn-print" @onclick='() => JS.InvokeVoidAsync("printElement","customerDetailPrint")'>Print</button>
-                    <button class="btn btn-ghost btn-sm" @onclick="() => ViewedCustomer = null">✕</button>
+                    <button class="btn btn-ghost btn-sm" @onclick="() => ViewedCustomer = null">&#10005;</button>
                 </div>
             </div>
             <div class="modal-body" id="customerDetailPrint">
-                <div class="form-row cols-2">
-                    <div>
-                        <div class="info-row"><span class="lbl">Phone</span><span class="val">@(ViewedCustomer.CustomerPhone ?? "—")</span></div>
-                        <div class="info-row"><span class="lbl">Email</span><span class="val">@(ViewedCustomer.CustomerEmail ?? "—")</span></div>
-                        <div class="info-row"><span class="lbl">Address</span><span class="val">@(ViewedCustomer.CustomerAddress ?? "—")</span></div>
+                <!-- Info grid (Gaz artifact style) -->
+                <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin-bottom:18px">
+                    <div style="background:var(--surface-2);border:1px solid var(--border);border-radius:var(--radius-s);padding:12px 14px">
+                        <div style="font-size:11px;color:var(--ink-muted);font-weight:600">Phone</div>
+                        <div style="font-size:14px;font-weight:700;margin-top:4px">@(ViewedCustomer.CustomerPhone ?? "—")</div>
                     </div>
-                    <div>
-                        <div class="info-row">
-                            <span class="lbl">Date Acquired</span>
-                            <span class="val" style="color:var(--gold-deep);font-weight:700">@ViewedCustomer.DateAcquired.ToString("dd MMM yyyy")</span>
-                        </div>
-                        <div class="info-row">
-                            <span class="lbl">Outstanding Balance</span>
-                            <span class="val" style="color:var(--rust);font-size:16px;font-weight:700">Rs. @OutstandingDue.ToString("N2")</span>
-                        </div>
-                        @if (!string.IsNullOrEmpty(ViewedCustomer.CustomerNotes))
-                        {
-                            <div class="info-row"><span class="lbl">Notes</span><span class="val">@ViewedCustomer.CustomerNotes</span></div>
-                        }
+                    <div style="background:var(--surface-2);border:1px solid var(--border);border-radius:var(--radius-s);padding:12px 14px">
+                        <div style="font-size:11px;color:var(--ink-muted);font-weight:600">Date Acquired</div>
+                        <div style="font-size:14px;font-weight:700;margin-top:4px;color:var(--gold-deep)">@ViewedCustomer.DateAcquired.ToString("dd MMM yyyy")</div>
+                    </div>
+                    <div style="background:var(--surface-2);border:1px solid var(--border);border-radius:var(--radius-s);padding:12px 14px">
+                        <div style="font-size:11px;color:var(--ink-muted);font-weight:600">Outstanding Balance</div>
+                        <div style="font-size:14px;font-weight:700;margin-top:4px;color:@(OutstandingDue>0?"var(--rust)":"var(--green)")">Rs. @OutstandingDue.ToString("N2")</div>
                     </div>
                 </div>
+
+                <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-bottom:18px">
+                    <div class="info-row"><span class="lbl">Email</span><span class="val">@(ViewedCustomer.CustomerEmail ?? "—")</span></div>
+                    <div class="info-row"><span class="lbl">Address</span><span class="val">@(ViewedCustomer.CustomerAddress ?? "—")</span></div>
+                </div>
+
+                @if (!string.IsNullOrEmpty(ViewedCustomer.CustomerNotes))
+                {
+                    <div style="background:var(--surface-2);border:1px solid var(--border);border-radius:var(--radius-s);padding:12px 14px;margin-bottom:18px;font-size:13px;color:var(--ink-muted)">
+                        <strong style="color:var(--ink)">Notes:</strong> @ViewedCustomer.CustomerNotes
+                    </div>
+                }
+
                 @if (OutstandingDue > 0)
                 {
                     <div class="section-divider">Record Payment Against Balance</div>
@@ -143,7 +160,32 @@
     </div>
 }
 
+@implements IAsyncDisposable
+
 @code {
+    ElementReference _searchRef;
+    DotNetObjectReference<Customers>? _dotNetRef;
+    bool _jsInit;
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender && !_jsInit)
+        {
+            _dotNetRef = DotNetObjectReference.Create(this);
+            await JS.InvokeVoidAsync("blazorDebounce.init", _searchRef, _dotNetRef, "OnSearchDebounced", 300);
+            _jsInit = true;
+        }
+    }
+
+    [JSInvokable]
+    public void OnSearchDebounced(string value)
+    {
+        Search = value;
+        Filter();
+        StateHasChanged();
+    }
+
+    public ValueTask DisposeAsync() { _dotNetRef?.Dispose(); return ValueTask.CompletedTask; }
     List<Customer> AllCustomers = new(), FilteredList = new();
     List<CustomerPayment> PayHistory = new();
     Customer F = new();

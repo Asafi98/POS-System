@@ -1,7 +1,7 @@
-@* Shared/MeasureField.razor — Reusable measurement input *@
-<div class="form-group">
-    <label>@Label</label>
-    <input class="form-control" value="@Value"
+@* Shared/MeasureField.razor — Measurement field with Gaz artifact dotted-line style *@
+<div class="mfield">
+    <div class="mf-label">@Label</div>
+    <input value="@Value"
            @onchange="e => ValueChanged.InvokeAsync(e.Value?.ToString())"
            placeholder="—" />
 </div>

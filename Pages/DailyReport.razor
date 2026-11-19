@@ -1,11 +1,12 @@
 @page "/daily-report"
 @inject ReportService ReportSvc
+@inject AuthService AuthSvc
 @inject IJSRuntime JS
 
 <!-- ── SCREEN CONTROLS (hidden on print) ───────────────────────────── -->
 <div class="page-header no-print">
-    <h1>📊 Daily / Period Report</h1>
-    <p>Select a date range to generate a full printable report</p>
+    <h1>Daily / Period Report</h1>
+    <p>Select a date range to generate a report (max @MaxDays days)</p>
 </div>
 
 <div class="card no-print">
@@ -21,46 +22,50 @@
         <div style="display:flex;gap:8px;flex-wrap:wrap">
             <button class="btn btn-ghost btn-sm" @onclick="SetToday">Today</button>
             <button class="btn btn-ghost btn-sm" @onclick="SetThisWeek">This Week</button>
-            <button class="btn btn-ghost btn-sm" @onclick="SetThisMonth">This Month</button>
+            @if (IsAdmin) { <button class="btn btn-ghost btn-sm" @onclick="SetThisMonth">This Month</button> }
         </div>
         <button class="btn btn-primary" @onclick="Generate" disabled="@Loading">
-            @(Loading ? "Generating…" : "Generate Report")
+            @(Loading ? "Generating..." : "Generate Report")
         </button>
         @if (Report != null)
         {
-            <button class="btn-print" @onclick="PrintReport">🖨️ Print / Save PDF</button>
+            <button class="btn-print" @onclick="PrintReport">Print / Save PDF</button>
         }
     </div>
+    @if (!string.IsNullOrEmpty(RangeError))
+    {
+        <div style="margin-top:8px;font-size:12px;color:var(--rust);font-weight:600">@RangeError</div>
+    }
 </div>
 
 @if (Loading)
 {
     <div class="card" style="text-align:center;padding:40px;color:var(--ink-muted)">
-        <div style="font-size:24px;margin-bottom:10px">⏳</div>Generating report…
+        Generating report...
     </div>
 }
 else if (Report != null)
 {
-    <!-- ── REPORT BODY (rendered on-screen AND cloned into print window) -->
     <div id="rptArea"
          data-report-title="@(Report.StartDate == Report.EndDate ? $"Daily Report — {Report.StartDate:dd MMMM yyyy}" : $"Period Report — {Report.StartDate:dd MMM yyyy} to {Report.EndDate:dd MMM yyyy}")"
          data-report-period="@(Report.StartDate == Report.EndDate ? Report.StartDate.ToString("dd MMMM yyyy") : $"{Report.StartDate:dd MMM yyyy} — {Report.EndDate:dd MMM yyyy}")">
 
-        <!-- KPI summary cards (screen only – replaced by clean boxes in print) -->
-        <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin-bottom:20px" class="no-print">
+        <!-- KPI summary cards -->
+        <div style="display:grid;grid-template-columns:repeat(@(IsAdmin ? 4 : 3),1fr);gap:12px;margin-bottom:20px" class="no-print">
             <div class="stat-card"><span class="stat-label">Total Sales</span><span class="stat-value">Rs.&nbsp;@Report.TotalSales.ToString("N0")</span><span class="stat-sub">@Report.Invoices.Count(x => x.InvoiceType == "Sale") sale invoice(s)</span></div>
             <div class="stat-card green"><span class="stat-label">Cash Received</span><span class="stat-value">Rs.&nbsp;@Report.TotalCashReceived.ToString("N0")</span><span class="stat-sub">@Report.CashCollectionRate.ToString("F1")% collection rate</span></div>
             <div class="stat-card rust"><span class="stat-label">Outstanding Balance</span><span class="stat-value">Rs.&nbsp;@Report.TotalOutstanding.ToString("N0")</span><span class="stat-sub">@Report.OutstandingPercentage.ToString("F1")% of sales</span></div>
-            <div class="stat-card red"><span class="stat-label">Total Expenses</span><span class="stat-value">Rs.&nbsp;@Report.TotalExpenses.ToString("N0")</span><span class="stat-sub">@Report.Expenses.Count expense(s) (@Report.ExpensePercentage.ToString("F1")%)</span></div>
-            <div class="stat-card @(Report.NetProfit>=0?"green":"red")"><span class="stat-label">Net Profit</span><span class="stat-value">Rs.&nbsp;@Report.NetProfit.ToString("N0")</span><span class="stat-sub">@(Report.NetProfit>=0?"✓ Surplus":"✗ Deficit")</span></div>
-            <div class="stat-card blue"><span class="stat-label">Avg Invoice</span><span class="stat-value">Rs.&nbsp;@Report.AverageInvoiceValue.ToString("N0")</span><span class="stat-sub">Average per invoice</span></div>        
+            @if (IsAdmin)
+            {
+                <div class="stat-card red"><span class="stat-label">Total Expenses</span><span class="stat-value">Rs.&nbsp;@Report.TotalExpenses.ToString("N0")</span><span class="stat-sub">@Report.Expenses.Count expense(s)</span></div>
+            }
         </div>
 
         <!-- ─── INVOICES ────────────────────────────────────────────── -->
         @if (Report.Invoices.Any())
         {
             <div style="margin-bottom:22px">
-                <div class="section-divider">💰 Sales &amp; Invoices (@Report.Invoices.Count)</div>
+                <div class="section-divider">Sales &amp; Invoices (@Report.Invoices.Count)</div>
                 <div class="table-wrap">
                     <table>
                         <thead>
@@ -80,9 +85,9 @@ else if (Report != null)
                                     <td><strong>#@inv.InvoiceId</strong></td>
                                     <td>
                                         @if (inv.InvoiceType == "Recovery")
-                                        { <span class="badge badge-success">💳 Recovery</span> }
+                                        { <span class="badge badge-success">Recovery</span> }
                                         else
-                                        { <span class="badge badge-info">🛒 Sale</span> }
+                                        { <span class="badge badge-info">Sale</span> }
                                     </td>
                                     <td style="font-size:12px;white-space:nowrap">@inv.InvoiceDate.ToString("dd MMM yyyy")</td>
                                     <td style="font-weight:500">@inv.CustomerName</td>
@@ -116,7 +121,7 @@ else if (Report != null)
                         </tbody>
                         <tfoot>
                             <tr style="background:var(--gold-tint)">
-                                <td colspan="7" style="font-weight:700;text-align:right;color:var(--ink-muted);font-size:12px">TOTALS (all rows incl. recovery)</td>
+                                <td colspan="7" style="font-weight:700;text-align:right;color:var(--ink-muted);font-size:12px">TOTALS</td>
                                 <td style="text-align:right;font-weight:700;color:var(--gold)">Rs.&nbsp;@Report.Invoices.Sum(x=>x.TotalAmount).ToString("N2")</td>
                                 <td style="text-align:right;font-weight:700;color:var(--green)">Rs.&nbsp;@Report.Invoices.Sum(x=>x.AmountPayed).ToString("N2")</td>
                                 <td style="text-align:right;font-weight:700;color:var(--rust)">Rs.&nbsp;@Report.Invoices.Sum(x=>x.Balance).ToString("N2")</td>
@@ -131,7 +136,7 @@ else if (Report != null)
         @if (Report.Orders.Any())
         {
             <div style="margin-bottom:22px">
-                <div class="section-divider">📦 Orders (@Report.Orders.Count)</div>
+                <div class="section-divider">Orders (@Report.Orders.Count)</div>
                 <div class="table-wrap">
                     <table>
                         <thead>
@@ -174,11 +179,11 @@ else if (Report != null)
             </div>
         }
 
-        <!-- ─── EXTRA PAYMENTS RECEIVED (Additional payments not already in invoices) ─────────────────────────────── -->
+        <!-- ─── EXTRA PAYMENTS RECEIVED ─────────────────────────────── -->
         @if (Report.Payments.Any())
         {
             <div style="margin-bottom:22px">
-                <div class="section-divider">💳 Additional Payments Received (@Report.Payments.Count)</div>
+                <div class="section-divider">Additional Payments Received (@Report.Payments.Count)</div>
                 <div class="table-wrap">
                     <table>
                         <thead>
@@ -209,11 +214,11 @@ else if (Report != null)
             </div>
         }
 
-        <!-- ─── EXPENSES ─────────────────────────────────────────────── -->
-        @if (Report.Expenses.Any())
+        <!-- ─── EXPENSES (admin only) ─────────────────────────────────── -->
+        @if (IsAdmin && Report.Expenses.Any())
         {
             <div style="margin-bottom:22px">
-                <div class="section-divider">💸 Expenses (@Report.Expenses.Count)</div>
+                <div class="section-divider">Expenses (@Report.Expenses.Count)</div>
                 <div class="table-wrap">
                     <table>
                         <thead>
@@ -239,145 +244,125 @@ else if (Report != null)
                         </tfoot>
                     </table>
                 </div>
-                <!-- Expense breakdown by category -->
-                <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:10px;margin-top:14px">
-                    @foreach (var grp in Report.Expenses.GroupBy(x=>x.ExpenseType).OrderByDescending(g=>g.Sum(x=>x.ExpenseAmount)))
-                    {
-                        <div style="background:var(--surface-2);border-radius:6px;padding:10px;border:1px solid var(--border)">
-                            <div style="font-size:11px;color:var(--ink-muted)">@grp.Key</div>
-                            <div style="font-size:15px;font-weight:700;color:var(--rust);margin-top:2px">Rs.&nbsp;@grp.Sum(x=>x.ExpenseAmount).ToString("N2")</div>
+            </div>
+        }
+
+        <!-- ─── ADMIN-ONLY: Invoice Status, Payment Methods, Top Customers, Outstanding, Expense Breakdown ─── -->
+        @if (IsAdmin)
+        {
+            @if (Report.Invoices.Any())
+            {
+                <div style="margin-bottom:22px">
+                    <div class="section-divider">Invoice Status Summary</div>
+                    <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:12px">
+                        <div style="background:var(--blue-tint);border-left:4px solid var(--blue);padding:16px;border-radius:4px">
+                            <div style="font-size:12px;color:var(--ink-muted);margin-bottom:8px;font-weight:600">FULLY PAID</div>
+                            <div style="font-size:22px;font-weight:700;color:var(--blue)">@Report.FullyPaidInvoiceCount</div>
+                            <div style="font-size:11px;color:var(--ink-muted);margin-top:4px">invoices paid in full</div>
                         </div>
-                    }
-                </div>
-            </div>
-        }
-
-        <!-- ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ -->
-        <!-- INVOICE STATUS BREAKDOWN FOR FINANCE ANALYSIS                  -->
-        <!-- ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ -->
-        @if (Report.Invoices.Any())
-        {
-            <div style="margin-bottom:22px">
-                <div class="section-divider">📊 Invoice Status Summary</div>
-                <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:12px">
-                    <div style="background:var(--blue-tint);border-left:4px solid var(--blue);padding:16px;border-radius:4px">
-                        <div style="font-size:12px;color:var(--ink-muted);margin-bottom:8px;font-weight:600">✓ FULLY PAID</div>
-                        <div style="font-size:22px;font-weight:700;color:var(--blue)">@Report.FullyPaidInvoiceCount</div>
-                        <div style="font-size:11px;color:var(--ink-muted);margin-top:4px">invoices paid in full</div>
-                    </div>
-                    <div style="background:var(--gold-tint);border-left:4px solid var(--gold);padding:16px;border-radius:4px">
-                        <div style="font-size:12px;color:var(--ink-muted);margin-bottom:8px;font-weight:600">⏳ CREDIT (DUE)</div>
-                        <div style="font-size:22px;font-weight:700;color:var(--gold)">@Report.CreditInvoiceCount</div>
-                        <div style="font-size:11px;color:var(--ink-muted);margin-top:4px">Rs. @Report.CreditAmount.ToString("N0")</div>
-                    </div>
-                    <div style="background:var(--rust-tint);border-left:4px solid var(--rust);padding:16px;border-radius:4px">
-                        <div style="font-size:12px;color:var(--ink-muted);margin-bottom:8px;font-weight:600">⚠️ PARTIALLY PAID</div>
-                        <div style="font-size:22px;font-weight:700;color:var(--rust)">@Report.PartiallyPaidInvoiceCount</div>
-                        <div style="font-size:11px;color:var(--ink-muted);margin-top:4px">Rs. @Report.PartiallyPaidOutstanding.ToString("N0") outstanding</div>
-                    </div>
-                </div>
-            </div>
-        }
-
-        <!-- ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ -->
-        <!-- PAYMENT METHOD BREAKDOWN                                       -->
-        <!-- ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ -->
-        @if (Report.PaymentsByMethod.Any())
-        {
-            <div style="margin-bottom:22px">
-                <div class="section-divider">💳 Cash Received by Payment Method</div>
-                <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px">
-                    @foreach (var method in Report.PaymentsByMethod.OrderByDescending(x => x.Value))
-                    {
-                        <div style="background:var(--surface-2);padding:12px;border-radius:4px;border-left:3px solid var(--green)">
-                            <div style="font-size:11px;color:var(--ink-muted);margin-bottom:6px;font-weight:600">@(string.IsNullOrEmpty(method.Key) ? "Unknown" : method.Key)</div>
-                            <div style="font-size:18px;font-weight:700;color:var(--ink)">Rs. @method.Value.ToString("N0")</div>
+                        <div style="background:var(--gold-tint);border-left:4px solid var(--gold);padding:16px;border-radius:4px">
+                            <div style="font-size:12px;color:var(--ink-muted);margin-bottom:8px;font-weight:600">CREDIT (DUE)</div>
+                            <div style="font-size:22px;font-weight:700;color:var(--gold)">@Report.CreditInvoiceCount</div>
+                            <div style="font-size:11px;color:var(--ink-muted);margin-top:4px">Rs. @Report.CreditAmount.ToString("N0")</div>
                         </div>
-                    }
+                        <div style="background:var(--rust-tint);border-left:4px solid var(--rust);padding:16px;border-radius:4px">
+                            <div style="font-size:12px;color:var(--ink-muted);margin-bottom:8px;font-weight:600">PARTIALLY PAID</div>
+                            <div style="font-size:22px;font-weight:700;color:var(--rust)">@Report.PartiallyPaidInvoiceCount</div>
+                            <div style="font-size:11px;color:var(--ink-muted);margin-top:4px">Rs. @Report.PartiallyPaidOutstanding.ToString("N0") outstanding</div>
+                        </div>
+                    </div>
                 </div>
-            </div>
-        }
+            }
 
-        <!-- ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ -->
-        <!-- TOP CUSTOMERS BY SALES                                        -->
-        <!-- ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ -->
-        @if (Report.TopCustomers.Any())
-        {
-            <div style="margin-bottom:22px">
-                <div class="section-divider">⭐ Top Customers by Sales</div>
-                <table style="width:100%;border-collapse:collapse;font-size:13px">
-                    <thead style="background:var(--surface-2)">
-                        <tr>
-                            <th style="padding:10px;text-align:left;border-bottom:1px solid var(--border)">Customer</th>
-                            <th style="padding:10px;text-align:right;border-bottom:1px solid var(--border)">Sales</th>
-                            <th style="padding:10px;text-align:right;border-bottom:1px solid var(--border)">Outstanding</th>
-                        </tr>
-                    </thead>
-                    <tbody>
-                        @foreach (var cust in Report.TopCustomers)
+            @if (Report.PaymentsByMethod.Any())
+            {
+                <div style="margin-bottom:22px">
+                    <div class="section-divider">Cash Received by Payment Method</div>
+                    <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px">
+                        @foreach (var method in Report.PaymentsByMethod.OrderByDescending(x => x.Value))
                         {
-                            <tr style="border-bottom:1px solid var(--border)">
-                                <td style="padding:10px">@cust.CustomerName</td>
-                                <td style="padding:10px;text-align:right;font-weight:600;color:var(--green)">Rs. @cust.Sales.ToString("N0")</td>
-                                <td style="padding:10px;text-align:right;color:@(cust.Outstanding > 0 ? "var(--rust)" : "var(--ink-muted)")">Rs. @cust.Outstanding.ToString("N0")</td>
-                            </tr>
+                            <div style="background:var(--surface-2);padding:12px;border-radius:4px;border-left:3px solid var(--green)">
+                                <div style="font-size:11px;color:var(--ink-muted);margin-bottom:6px;font-weight:600">@(string.IsNullOrEmpty(method.Key) ? "Unknown" : method.Key)</div>
+                                <div style="font-size:18px;font-weight:700;color:var(--ink)">Rs. @method.Value.ToString("N0")</div>
+                            </div>
                         }
-                    </tbody>
-                </table>
-            </div>
-        }
-
-        <!-- ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ -->
-        <!-- TOP OUTSTANDING CUSTOMERS (NEED TO COLLECT)                   -->
-        <!-- ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ -->
-        @if (Report.TopOutstandingCustomers.Any())
-        {
-            <div style="margin-bottom:22px">
-                <div class="section-divider">🔴 Top Outstanding Customers (Collection Priority)</div>
-                <table style="width:100%;border-collapse:collapse;font-size:13px">
-                    <thead style="background:var(--gold-tint)">
-                        <tr>
-                            <th style="padding:10px;text-align:left;border-bottom:2px solid var(--gold)">Customer</th>
-                            <th style="padding:10px;text-align:right;border-bottom:2px solid var(--gold)">Amount Due</th>
-                        </tr>
-                    </thead>
-                    <tbody>
-                        @foreach (var cust in Report.TopOutstandingCustomers)
-                        {
-                            <tr style="border-bottom:1px solid var(--border)">
-                                <td style="padding:10px;font-weight:600">@cust.CustomerName</td>
-                                <td style="padding:10px;text-align:right;font-weight:700;color:var(--rust)">Rs. @cust.Outstanding.ToString("N0")</td>
-                            </tr>
-                        }
-                    </tbody>
-                </table>
-            </div>
-        }
-
-        <!-- ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ -->
-        <!-- EXPENSE BREAKDOWN BY CATEGORY                                  -->
-        <!-- ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ -->
-        @if (Report.ExpensesByType.Any())
-        {
-            <div style="margin-bottom:22px">
-                <div class="section-divider">💰 Expense Breakdown by Category</div>
-                <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px">
-                    @foreach (var exp in Report.ExpensesByType.OrderByDescending(x => x.Value))
-                    {
-                        var percentage = Report.TotalExpenses > 0 ? (exp.Value / Report.TotalExpenses * 100) : 0;
-                        <div style="background:var(--rust-tint);padding:12px;border-radius:4px">
-                            <div style="font-size:11px;color:var(--ink-muted);margin-bottom:6px;font-weight:600">@exp.Key</div>
-                            <div style="font-size:18px;font-weight:700;color:var(--rust)">Rs. @exp.Value.ToString("N0")</div>
-                            <div style="font-size:10px;color:var(--ink-muted);margin-top:4px">@percentage.ToString("F1")% of expenses</div>
-                        </div>
-                    }
+                    </div>
                 </div>
-            </div>
+            }
+
+            @if (Report.TopCustomers.Any())
+            {
+                <div style="margin-bottom:22px">
+                    <div class="section-divider">Top Customers by Sales</div>
+                    <table style="width:100%;border-collapse:collapse;font-size:13px">
+                        <thead style="background:var(--surface-2)">
+                            <tr>
+                                <th style="padding:10px;text-align:left;border-bottom:1px solid var(--border)">Customer</th>
+                                <th style="padding:10px;text-align:right;border-bottom:1px solid var(--border)">Sales</th>
+                                <th style="padding:10px;text-align:right;border-bottom:1px solid var(--border)">Outstanding</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach (var cust in Report.TopCustomers)
+                            {
+                                <tr style="border-bottom:1px solid var(--border)">
+                                    <td style="padding:10px">@cust.CustomerName</td>
+                                    <td style="padding:10px;text-align:right;font-weight:600;color:var(--green)">Rs. @cust.Sales.ToString("N0")</td>
+                                    <td style="padding:10px;text-align:right;color:@(cust.Outstanding > 0 ? "var(--rust)" : "var(--ink-muted)")">Rs. @cust.Outstanding.ToString("N0")</td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            }
+
+            @if (Report.TopOutstandingCustomers.Any())
+            {
+                <div style="margin-bottom:22px">
+                    <div class="section-divider">Top Outstanding Customers (Collection Priority)</div>
+                    <table style="width:100%;border-collapse:collapse;font-size:13px">
+                        <thead style="background:var(--gold-tint)">
+                            <tr>
+                                <th style="padding:10px;text-align:left;border-bottom:2px solid var(--gold)">Customer</th>
+                                <th style="padding:10px;text-align:right;border-bottom:2px solid var(--gold)">Amount Due</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach (var cust in Report.TopOutstandingCustomers)
+                            {
+                                <tr style="border-bottom:1px solid var(--border)">
+                                    <td style="padding:10px;font-weight:600">@cust.CustomerName</td>
+                                    <td style="padding:10px;text-align:right;font-weight:700;color:var(--rust)">Rs. @cust.Outstanding.ToString("N0")</td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            }
+
+            @if (Report.ExpensesByType.Any())
+            {
+                <div style="margin-bottom:22px">
+                    <div class="section-divider">Expense Breakdown by Category</div>
+                    <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px">
+                        @foreach (var exp in Report.ExpensesByType.OrderByDescending(x => x.Value))
+                        {
+                            var percentage = Report.TotalExpenses > 0 ? (exp.Value / Report.TotalExpenses * 100) : 0;
+                            <div style="background:var(--rust-tint);padding:12px;border-radius:4px">
+                                <div style="font-size:11px;color:var(--ink-muted);margin-bottom:6px;font-weight:600">@exp.Key</div>
+                                <div style="font-size:18px;font-weight:700;color:var(--rust)">Rs. @exp.Value.ToString("N0")</div>
+                                <div style="font-size:10px;color:var(--ink-muted);margin-top:4px">@percentage.ToString("F1")% of expenses</div>
+                            </div>
+                        }
+                    </div>
+                </div>
+            }
         }
+
         @if (!Report.Invoices.Any() && !Report.Orders.Any() && !Report.Expenses.Any() && !Report.Payments.Any())
         {
             <div style="text-align:center;padding:40px;color:var(--ink-faint)">
-                <div style="font-size:32px;margin-bottom:10px">📭</div>No data found for this period.
+                No data found for this period.
             </div>
         }
 
@@ -386,9 +371,8 @@ else if (Report != null)
 else
 {
     <div class="card" style="text-align:center;padding:50px;color:var(--ink-faint)">
-        <div style="font-size:40px;margin-bottom:12px">📋</div>
         <div style="font-size:15px;margin-bottom:6px;color:var(--ink-muted)">Select a date range and click Generate Report</div>
-        <div style="font-size:12px">Includes all sales, orders, payments and expenses for the period</div>
+        <div style="font-size:12px">Includes sales, orders and payments for the period@(IsAdmin ? " plus expenses and financial analysis" : "")</div>
     </div>
 }
 
@@ -396,30 +380,38 @@ else
     DateTime StartDate = DateTime.Today, EndDate = DateTime.Today;
     DailyReportData? Report;
     bool Loading;
+    string RangeError = "";
+
+    bool IsAdmin => AuthSvc.LoggedInRole == "Admin";
+    int MaxDays => IsAdmin ? 365 : 7;
 
     async Task Generate()
     {
+        RangeError = "";
+        if ((EndDate - StartDate).TotalDays > MaxDays)
+        {
+            RangeError = $"Date range cannot exceed {MaxDays} days. Please narrow your selection.";
+            return;
+        }
+        if (EndDate < StartDate)
+        {
+            RangeError = "End date must be on or after start date.";
+            return;
+        }
+
         Loading = true; Report = null; StateHasChanged();
         try   { Report = await ReportSvc.GetReportAsync(StartDate, EndDate); }
         catch { Report = new DailyReportData { StartDate=StartDate, EndDate=EndDate }; }
         Loading = false;
     }
 
-    void SetToday()     { StartDate = DateTime.Today; EndDate = DateTime.Today; }
-    void SetThisWeek()  { StartDate = DateTime.Today.AddDays(-(int)DateTime.Today.DayOfWeek); EndDate = DateTime.Today; }
-    void SetThisMonth() { StartDate = new DateTime(DateTime.Today.Year, DateTime.Today.Month, 1); EndDate = DateTime.Today; }
+    void SetToday()     { StartDate = DateTime.Today; EndDate = DateTime.Today; RangeError = ""; }
+    void SetThisWeek()  { StartDate = DateTime.Today.AddDays(-(int)DateTime.Today.DayOfWeek); EndDate = DateTime.Today; RangeError = ""; }
+    void SetThisMonth() { StartDate = new DateTime(DateTime.Today.Year, DateTime.Today.Month, 1); EndDate = DateTime.Today; RangeError = ""; }
 
     async Task PrintReport()
     {
-        try
-        {
-            // Call the printReport JS function  
-            await JS.InvokeVoidAsync("printReport", "rptArea");
-        }
-        catch (Exception ex)
-        {
-            // Show user-friendly error message
-            Console.WriteLine($"Print error: {ex.Message}");
-        }
+        try { await JS.InvokeVoidAsync("printReport", "rptArea"); }
+        catch (Exception ex) { Console.WriteLine($"Print error: {ex.Message}"); }
     }
 }

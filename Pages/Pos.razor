@@ -29,7 +29,7 @@
                 <div class="autocomplete-wrap" style="flex:1">
                     <label style="font-size:11px;color:var(--ink-muted);display:block;margin-bottom:4px;font-weight:700;text-transform:uppercase;letter-spacing:.4px">Search by Name</label>
                     <input class="form-control" placeholder="Type product name..."
-                           value="@SearchTxt" @oninput="OnSearch" />
+                           @ref="_searchRef" />
                     @if (SearchResults.Any())
                     {
                         <div class="autocomplete-list" style="top:36px">
@@ -200,8 +200,40 @@
     </div>
 </div>
 
-@implements IDisposable
+@implements IAsyncDisposable
+
 @code {
+    ElementReference _searchRef;
+    DotNetObjectReference<Pos>? _dotNetRef;
+    bool _jsInit;
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender && !_jsInit)
+        {
+            _dotNetRef = DotNetObjectReference.Create(this);
+            await JS.InvokeVoidAsync("blazorDebounce.init", _searchRef, _dotNetRef, "OnProductSearchDebounced", 300);
+            _jsInit = true;
+        }
+    }
+
+    [JSInvokable]
+    public async Task OnProductSearchDebounced(string value)
+    {
+        SearchTxt = value;
+        if (SearchTxt.Length < 1) { SearchResults.Clear(); StateHasChanged(); return; }
+        var results = await ProductSvc.SearchAsync(SearchTxt);
+        SearchResults = results.Take(15).ToList();
+        StateHasChanged();
+    }
+
+    public ValueTask DisposeAsync()
+    {
+        _dotNetRef?.Dispose();
+        _barcodeDebounce.Dispose();
+        _custSearchDebounce.Dispose();
+        return ValueTask.CompletedTask;
+    }
     class PosCartItem
     {
         public int? ProId { get; set; }
@@ -220,7 +252,6 @@
     List<Product> SearchResults = new();
     List<Customer> CustResults = new();
     List<Outlet> Outlets = new();
-    readonly Debouncer _searchDebounce = new();
     readonly Debouncer _barcodeDebounce = new();
     readonly Debouncer _custSearchDebounce = new();
     List<PaymentTypeModel> PaymentTypes = new();
@@ -275,18 +306,6 @@
         Outlets = await LookupSvc.GetOutletsAsync();
         PaymentTypes = await LookupSvc.GetPaymentTypesAsync();
         if (PaymentTypes.Any()) SelPayment = PaymentTypes.First().TypeName;
-    }
-
-    async Task OnSearch(ChangeEventArgs e)
-    {
-        SearchTxt = e.Value?.ToString() ?? "";
-        if (SearchTxt.Length < 1) { SearchResults.Clear(); return; }
-        await _searchDebounce.DebounceAsync(async () =>
-        {
-            var results = await ProductSvc.SearchAsync(SearchTxt);
-            SearchResults = results.Take(15).ToList();
-            StateHasChanged();
-        }, 400);
     }
 
     async Task OnBarcodeInput(ChangeEventArgs e)
@@ -429,10 +448,4 @@
         SelPayment=PaymentTypes.FirstOrDefault()?.TypeName??"Cash"; AmountPaid=0; DiscountPct=0; DiscountAmt=0; DiscountMode="pct"; CustomerDue=0; SelOutletId=0;
     }
 
-    public void Dispose()
-    {
-        _searchDebounce.Dispose();
-        _barcodeDebounce.Dispose();
-        _custSearchDebounce.Dispose();
-    }
 }

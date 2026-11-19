@@ -5,12 +5,12 @@
 @inject LookupService LookupSvc
 @inject IJSRuntime JS
 
-<div class="page-header"><h1>📋 Stock</h1><p>Inventory levels per outlet</p></div>
+<div class="page-header"><h1>Stock</h1><p>Inventory levels per outlet</p></div>
 @if (!string.IsNullOrEmpty(Msg)) { <div class="alert @(IsErr?"alert-error":"alert-success")">@Msg</div> }
 
 <div class="tab-bar">
     <button class="tab-btn @(Tab==0?"active":"")" @onclick="()=>Tab=0">All Stock</button>
-    <button class="tab-btn @(Tab==1?"active":"")" @onclick="()=>Tab=1">⚠️ Low Stock (@LowStockList.Count)</button>
+    <button class="tab-btn @(Tab==1?"active":"")" @onclick="()=>Tab=1">Low Stock (@LowStockList.Count)</button>
     <button class="tab-btn @(Tab==2?"active":"")" @onclick="()=>Tab=2">Add Stock</button>
 </div>
 
@@ -19,14 +19,13 @@
     <div class="card" style="padding:12px;margin-bottom:14px">
         <div style="display:flex;gap:10px">
             <input class="form-control" placeholder="Search product..."
-                   value="@Search"
-                   @oninput="e => { Search = e.Value?.ToString() ?? string.Empty; FilterStock(); }" />
+                   @ref="_searchRef" />
             <select class="form-control" style="width:180px"
                     @onchange="e => { OutletFilter = e.Value?.ToString() ?? string.Empty; FilterStock(); }">
                 <option value="">All Outlets</option>
                 @foreach (var o in Outlets) { <option value="@o.OutletName">@o.OutletName</option> }
             </select>
-            <button class="btn-print" @onclick='() => JS.InvokeVoidAsync("printElement","stockPrintArea")'>🖨️ Print</button>
+            <button class="btn-print" @onclick='() => JS.InvokeVoidAsync("printElement","stockPrintArea")'>Print</button>
         </div>
     </div>
     <div class="card" id="stockPrintArea">
@@ -66,7 +65,7 @@
     <div class="card">
         @if (LowStockList.Any())
         {
-            <div style="padding:10px 0 14px;color:var(--rust);font-size:13px;font-weight:600">⚠️ @LowStockList.Count product(s) need restocking</div>
+            <div style="padding:10px 0 14px;color:var(--rust);font-size:13px;font-weight:600">@LowStockList.Count product(s) need restocking</div>
             <div class="table-wrap">
                 <table>
                     <thead><tr><th>Product</th><th>Barcode</th><th>Category</th><th>Outlet</th><th>Current</th><th>Reorder Level</th><th>Shortage</th></tr></thead>
@@ -87,7 +86,7 @@
                 </table>
             </div>
         }
-        else { <p style="color:var(--green);text-align:center;padding:24px">✓ All stock levels are healthy!</p> }
+        else { <p style="color:var(--green);text-align:center;padding:24px">All stock levels are healthy.</p> }
     </div>
 }
 
@@ -98,7 +97,7 @@
         <div class="form-group">
             <label>Product</label>
             <div class="autocomplete-wrap">
-                <input class="form-control" placeholder="Search product..." value="@AddSearch" @oninput="OnAddSearch" />
+                <input class="form-control" placeholder="Search product..." @ref="_addSearchRef" />
                 @if (AddResults.Any())
                 {
                     <div class="autocomplete-list">
@@ -110,7 +109,7 @@
                     </div>
                 }
             </div>
-            @if (SelAddProduct != null) { <div style="margin-top:6px;color:var(--gold);font-size:12px">✓ @SelAddProduct.ProName selected</div> }
+            @if (SelAddProduct != null) { <div style="margin-top:6px;color:var(--gold);font-size:12px">@SelAddProduct.ProName selected</div> }
         </div>
         <div class="form-group">
             <label>Outlet</label>
@@ -127,7 +126,42 @@
     </div>
 }
 
+@implements IAsyncDisposable
+
 @code {
+    ElementReference _searchRef;
+    ElementReference _addSearchRef;
+    DotNetObjectReference<Stock>? _dotNetRef;
+    bool _jsInit;
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender && !_jsInit)
+        {
+            _dotNetRef = DotNetObjectReference.Create(this);
+            await JS.InvokeVoidAsync("blazorDebounce.init", _searchRef, _dotNetRef, "OnSearchDebounced", 300);
+            await JS.InvokeVoidAsync("blazorDebounce.init", _addSearchRef, _dotNetRef, "OnAddSearchDebounced", 300);
+            _jsInit = true;
+        }
+    }
+
+    [JSInvokable]
+    public void OnSearchDebounced(string value)
+    {
+        Search = value;
+        FilterStock();
+        StateHasChanged();
+    }
+
+    [JSInvokable]
+    public async Task OnAddSearchDebounced(string value)
+    {
+        AddSearch = value;
+        AddResults = AddSearch.Length >= 1 ? await ProductSvc.SearchAsync(AddSearch) : new();
+        StateHasChanged();
+    }
+
+    public ValueTask DisposeAsync() { _dotNetRef?.Dispose(); return ValueTask.CompletedTask; }
     record StockRow(int StockId, int ProId, string ProductName, string? ProBarcode, string? Category,
         string? OutletName, int OutletId, int QuantityIn, int QuantitySold,
         int QuantityCurrent, int ReorderLevel, DateTime LastUpdated);
@@ -143,8 +177,6 @@
     int Tab, AddOutletId, AddQty = 1, AddReorder = 5;
     string Search = "", OutletFilter = "", Msg = "", AddSearch = "";
     bool IsErr;
-    readonly Debouncer _addSearchDebounce = new();
-
     protected override async Task OnInitializedAsync()
     {
         Outlets = await LookupSvc.GetOutletsAsync();
@@ -156,16 +188,6 @@
     void FilterStock() => StockFiltered = AllStock.Where(s =>
         (string.IsNullOrEmpty(Search) || s.ProductName.Contains(Search, StringComparison.OrdinalIgnoreCase)) &&
         (string.IsNullOrEmpty(OutletFilter) || s.OutletName == OutletFilter)).ToList();
-
-    async Task OnAddSearch(ChangeEventArgs e)
-    {
-        AddSearch = e.Value?.ToString() ?? "";
-        await _addSearchDebounce.DebounceAsync(async () =>
-        {
-            AddResults = AddSearch.Length >= 1 ? await ProductSvc.SearchAsync(AddSearch) : new();
-            StateHasChanged();
-        });
-    }
 
     void SelectAddProduct(Product p) { SelAddProduct = p; AddSearch = p.ProName; AddResults.Clear(); }
 

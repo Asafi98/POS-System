@@ -3,7 +3,7 @@
 @inject IJSRuntime JS
 
 <div class="page-header">
-    <h1>📥 Supplier Purchases</h1>
+    <h1>Supplier Purchases</h1>
     <p>Record stock received from suppliers — amounts are added to vendor balance</p>
 </div>
 
@@ -19,7 +19,7 @@
                     @foreach (var v in Vendors) { <option value="@v.VendorId">@v.VendorName</option> }
                 </select>
                 <span style="color:var(--ink-muted);font-size:13px">@Purchases.Count purchases</span>
-                <button class="btn-print" style="margin-left:auto" @onclick='() => JS.InvokeVoidAsync("printElement","purchasePrintArea")'>🖨️ Print</button>
+                <button class="btn-print" style="margin-left:auto" @onclick='() => JS.InvokeVoidAsync("printElement","purchasePrintArea")'>Print</button>
             </div>
         </div>
 
@@ -92,7 +92,7 @@
                         <span style="color:var(--ink-muted)">Balance to add to vendor:</span>
                         <strong style="color:@(remaining>0?"var(--rust)":"var(--green)")">Rs. @remaining.ToString("N2")</strong>
                     </div>
-                    @if (remaining <= 0) { <div style="color:var(--green);margin-top:4px;font-size:11px">✓ Fully paid.</div> }
+                    @if (remaining <= 0) { <div style="color:var(--green);margin-top:4px;font-size:11px">Fully paid.</div> }
                 </div>
             }
             <div class="form-group">
@@ -104,7 +104,7 @@
             </div>
             <div class="form-group"><label>Purchase Date</label><input type="date" class="form-control" @bind="F.PurchaseDate" /></div>
             <div class="form-group"><label>Notes (optional)</label><input class="form-control" @bind="F.Notes" placeholder="e.g. Invoice #123" /></div>
-            <button class="btn btn-primary" style="width:100%;padding:11px" @onclick="SavePurchase">✓ Record Purchase</button>
+            <button class="btn btn-primary" style="width:100%;padding:11px" @onclick="SavePurchase">Record Purchase</button>
         </div>
     </div>
 </div>
@@ -116,7 +116,7 @@
             <div class="modal-header">
                 <h2>Purchase from @ViewedPurchase.VendorName</h2>
                 <div style="display:flex;gap:8px">
-                    <button class="btn-print" @onclick='() => JS.InvokeVoidAsync("printElement","singlePurchasePrint")'>🖨️ Print</button>
+                    <button class="btn-print" @onclick='() => JS.InvokeVoidAsync("printElement","singlePurchasePrint")'>Print</button>
                     <button class="btn btn-ghost btn-sm" @onclick="() => ViewedPurchase = null">✕</button>
                 </div>
             </div>
@@ -175,12 +175,12 @@
         {
             await SupplierSvc.RecordPurchaseAsync(F);
             var vname = Vendors.FirstOrDefault(v => v.VendorId == F.VendorId)?.VendorName ?? "";
-            Msg = $"✓ Purchase from {vname} recorded."; IsErr = false;
+            Msg = $"Purchase from {vname} recorded."; IsErr = false;
             F = new VendorPurchase { PurchaseDate = DateTime.Today };
             SelVendor = null;
             Vendors = await SupplierSvc.GetAllAsync();
             await LoadPurchases();
         }
-        catch (Exception ex) { Msg = $"Error: {ex.Message}"; IsErr = true; }
+        catch { Msg = "Something went wrong. Please try again."; IsErr = true; }
     }
 }

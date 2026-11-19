@@ -19,9 +19,7 @@
 
 <div class="card" style="padding:12px;margin-bottom:14px">
     <div style="display:flex;gap:10px">
-        <input class="form-control" placeholder="Search by customer..."
-               value="@Search"
-               @oninput="e => { Search = e.Value?.ToString() ?? string.Empty; ApplyFilter(); }" />
+        <input @ref="_searchRef" class="form-control" placeholder="Search by customer..." />
         <select class="form-control" style="width:180px"
                 @onchange="e => { OutletFilter = e.Value?.ToString() ?? string.Empty; ApplyFilter(); }">
             <option value="">All Outlets</option>
@@ -264,6 +262,8 @@
     </div>
 }
 
+@implements IAsyncDisposable
+
 @code {
     List<Order> AllOrders = new(), Filtered = new();
     List<OrderItem> SelItems = new();
@@ -273,6 +273,9 @@
     string Search = "", OutletFilter = "", StatusFilter = "", Msg = "";
     string EditBookNo = "";
     bool IsErr;
+
+    ElementReference _searchRef;
+    DotNetObjectReference<Orders>? _dotNetRef;
     bool IsAdmin => AuthSvc.LoggedInRole == "Admin";
 
     readonly string[] TabStatuses = { "Pending", "Sent to Factory", "In Progress", "Sent for Trial", "Trial Done", "Sent to Shop", "Received", "Delivered", "Partial", "Cancelled" };
@@ -296,9 +299,31 @@
     protected override async Task OnInitializedAsync()
     {
         Outlets = await LookupSvc.GetOutletsAsync();
-        // Orders page only ever shows tailoring/stitching orders (item category "Unstitched")
         AllOrders = (await OrderSvc.GetAllWithItemsAsync()).Where(o => o.HasUnstitched).ToList();
         ApplyFilter();
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender)
+        {
+            _dotNetRef = DotNetObjectReference.Create(this);
+            await JS.InvokeVoidAsync("blazorDebounce.init", _searchRef, _dotNetRef, "OnSearchDebounced", 300);
+        }
+    }
+
+    [JSInvokable]
+    public void OnSearchDebounced(string value)
+    {
+        Search = value;
+        ApplyFilter();
+        InvokeAsync(StateHasChanged);
+    }
+
+    public ValueTask DisposeAsync()
+    {
+        _dotNetRef?.Dispose();
+        return ValueTask.CompletedTask;
     }
 
     void SetStatusFilter(string status) { StatusFilter = status; ApplyFilter(); }
