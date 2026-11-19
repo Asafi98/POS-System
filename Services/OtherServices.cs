@@ -15,7 +15,7 @@ public class OrderService
     {
         using var conn = _db.CreateConnection();
         var r = await conn.QueryAsync<Order>(@"
-            SELECT o.order_id AS OrderId, o.invoice_id AS InvoiceId,
+            SELECT o.order_id AS OrderId, o.book_no AS BookNo, o.invoice_id AS InvoiceId,
                    o.customerid AS CustomerId, o.customername AS CustomerName,
                    o.outlet_id AS OutletId, ol.outlet_name AS OutletName,
                    o.order_status AS OrderStatus, o.trial_date AS TrialDate,
@@ -149,6 +149,24 @@ public class OrderService
         catch { await tx.RollbackAsync(); throw; }
     }
 
+    public async Task<bool> IsBookNoDuplicateAsync(string bookNo, int? excludeOrderId = null)
+    {
+        if (string.IsNullOrWhiteSpace(bookNo)) return false;
+        using var conn = _db.CreateConnection();
+        var count = await conn.QuerySingleAsync<int>(
+            "SELECT COUNT(*) FROM orders WHERE book_no=@bno AND (@eid IS NULL OR order_id<>@eid)",
+            new { bno = bookNo.Trim(), eid = excludeOrderId });
+        return count > 0;
+    }
+
+    public async Task UpdateBookNoAsync(int orderId, string? bookNo)
+    {
+        using var conn = _db.CreateConnection();
+        await conn.ExecuteAsync(
+            "UPDATE orders SET book_no=NULLIF(@bno, '') WHERE order_id=@id",
+            new { bno = bookNo?.Trim() ?? "", id = orderId });
+    }
+
     public async Task<List<OrderStatusHistory>> GetStatusHistoryAsync(int orderId)
     {
         using var conn = _db.CreateConnection();
@@ -219,7 +237,7 @@ public class OrderService
     {
         using var conn = _db.CreateConnection();
         var r = await conn.QueryAsync<Order>(@"
-            SELECT o.order_id AS OrderId, o.invoice_id AS InvoiceId,
+            SELECT o.order_id AS OrderId, o.book_no AS BookNo, o.invoice_id AS InvoiceId,
                    o.customerid AS CustomerId, o.customername AS CustomerName,
                    o.outlet_id AS OutletId, ol.outlet_name AS OutletName,
                    o.order_status AS OrderStatus, o.trial_date AS TrialDate,
@@ -295,7 +313,7 @@ public class OrderService
     {
         using var conn = _db.CreateConnection();
         var orders = (await conn.QueryAsync<Order>(@"
-            SELECT DISTINCT o.order_id AS OrderId, o.invoice_id AS InvoiceId,
+            SELECT DISTINCT o.order_id AS OrderId, o.book_no AS BookNo, o.invoice_id AS InvoiceId,
                    o.customerid AS CustomerId, o.customername AS CustomerName,
                    o.outlet_id AS OutletId, ol.outlet_name AS OutletName,
                    o.order_status AS OrderStatus, o.trial_date AS TrialDate,
@@ -341,7 +359,7 @@ public class OrderService
         using var conn = _db.CreateConnection();
 
         var orders = (await conn.QueryAsync<Order>(@"
-            SELECT o.order_id AS OrderId, o.invoice_id AS InvoiceId,
+            SELECT o.order_id AS OrderId, o.book_no AS BookNo, o.invoice_id AS InvoiceId,
                    o.customerid AS CustomerId, o.customername AS CustomerName,
                    o.outlet_id AS OutletId, ol.outlet_name AS OutletName,
                    o.order_status AS OrderStatus, o.trial_date AS TrialDate,
@@ -1242,7 +1260,7 @@ public class ReportService
             new { s = start, e = end })).ToList();
 
         var orders = (await conn.QueryAsync<Order>(@"
-            SELECT o.order_id AS OrderId, o.customerid AS CustomerId,
+            SELECT o.order_id AS OrderId, o.book_no AS BookNo, o.customerid AS CustomerId,
                    o.customername AS CustomerName, ol.outlet_name AS OutletName,
                    o.order_status AS OrderStatus, o.trial_date AS TrialDate,
                    o.delivery_date AS DeliveryDate, o.order_notes AS OrderNotes,

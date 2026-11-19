@@ -157,6 +157,14 @@ public class InvoiceService
             new { id = invoiceId });
     }
 
+    public async Task<string?> GetBookNoForInvoiceAsync(int invoiceId)
+    {
+        using var conn = _db.CreateConnection();
+        return await conn.QueryFirstOrDefaultAsync<string?>(
+            "SELECT book_no FROM orders WHERE invoice_id=@id LIMIT 1",
+            new { id = invoiceId });
+    }
+
     public async Task<List<InvoiceItem>> GetItemsAsync(int invoiceId)
     {
         using var conn = _db.CreateConnection();
@@ -188,7 +196,7 @@ public class InvoiceService
         return r.ToList();
     }
 
-    public async Task<int> InsertAsync(Invoice inv, List<CartItem> cartItems, DateTime? deliveryDate)
+    public async Task<int> InsertAsync(Invoice inv, List<CartItem> cartItems, DateTime? deliveryDate, string? bookNo = null)
     {
         if (cartItems == null || cartItems.Count == 0)
             throw new ArgumentException("Cannot create an invoice with no items.");
@@ -269,8 +277,8 @@ public class InvoiceService
             if (inv.TrialDate.HasValue || hasOrderItem)
             {
                 await conn.ExecuteAsync(@"
-                    INSERT INTO orders(invoice_id, customerid, customername, outlet_id, order_status, trial_date, delivery_date)
-                    VALUES(@iid, @cid, @cname, @oid, 'Pending', @trial, @delivery)",
+                    INSERT INTO orders(invoice_id, customerid, customername, outlet_id, order_status, trial_date, delivery_date, book_no)
+                    VALUES(@iid, @cid, @cname, @oid, 'Pending', @trial, @delivery, NULLIF(@bno, ''))",
                     new
                     {
                         iid      = newInvoiceId,
@@ -278,7 +286,8 @@ public class InvoiceService
                         cname    = inv.CustomerName,
                         oid      = inv.OutletId,
                         trial    = inv.TrialDate,
-                        delivery = deliveryDate
+                        delivery = deliveryDate,
+                        bno      = bookNo ?? ""
                     }, tx);
 
                 int orderId = await conn.QuerySingleAsync<int>("SELECT LAST_INSERT_ID()", transaction: tx);

@@ -561,6 +561,7 @@ window.printThermalInvoice = function (data) {
     + voidTag
 
     + '<div class="r-row"><span>Invoice #</span><span class="r-bold">' + esc(String(data.invoiceId)) + '</span></div>\n'
+    + (data.bookNo ? '<div class="r-row"><span>Book No.</span><span class="r-bold">' + esc(data.bookNo) + '</span></div>\n' : '')
     + '<div class="r-row"><span>Date</span><span>' + esc(data.invoiceDate) + '</span></div>\n'
     + '<div class="r-row"><span>Customer</span><span>' + esc(data.customerName) + '</span></div>\n'
     + '<div class="r-row"><span>Payment</span><span>' + esc(data.paymentType || 'Cash') + '</span></div>\n'
@@ -821,6 +822,7 @@ body{font-family:'Segoe UI',Arial,sans-serif;font-size:12px;color:#111;backgroun
   </div>
   <div class="slip-header-right">
     <span class="order-num">Order #${esc(String(data.orderId))}</span><br>
+    ${data.bookNo ? '<span style="font-size:14px;font-weight:800">Book No. ' + esc(data.bookNo) + '</span><br>' : ''}
     <span>${esc(data.customerName)}${invoiceRef}</span><br>
     <span>Printed: ${printed}</span>
   </div>
@@ -832,6 +834,7 @@ body{font-family:'Segoe UI',Arial,sans-serif;font-size:12px;color:#111;backgroun
     <div class="slip-meta-label">Customer</div>
     <div class="slip-meta-value">${esc(data.customerName)}</div>
   </div>
+  ${data.bookNo ? '<div class="slip-meta-cell"><div class="slip-meta-label">Book No.</div><div class="slip-meta-value" style="font-size:15px;font-weight:900">' + esc(data.bookNo) + '</div></div>' : ''}
   <div class="slip-meta-cell">
     <div class="slip-meta-label">Outlet</div>
     <div class="slip-meta-value">${esc(data.outlet || '—')}</div>

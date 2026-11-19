@@ -180,6 +180,7 @@ public class InvoiceItem
 public class Order
 {
     public int OrderId { get; set; }
+    public string? BookNo { get; set; }
     public int? InvoiceId { get; set; }
     public int? CustomerId { get; set; }
     public string CustomerName { get; set; } = "";

@@ -5,6 +5,7 @@
 @inject LookupService LookupSvc
 @inject IJSRuntime JS
 @inject BranchContext Branch
+@inject OrderService OrderSvc
 
 <div class="page-header"><h1>🛒 New Sale</h1></div>
 @if (!string.IsNullOrEmpty(Msg)) { <div class="alert @(IsErr?"alert-error":"alert-success")">@Msg</div> }
@@ -127,6 +128,17 @@
             @if (RequiresDelivery)
             {
                 <div class="form-group">
+                    <label style="color:var(--gold)">Order Book No. *</label>
+                    <input class="form-control" placeholder="Enter book number..." @bind="BookNo" />
+                    @if (!string.IsNullOrEmpty(BookNoWarning))
+                    {
+                        <div style="font-size:11px;color:var(--rust);margin-top:3px">@BookNoWarning</div>
+                    }
+                </div>
+            }
+            @if (RequiresDelivery)
+            {
+                <div class="form-group">
                     <label style="color:var(--gold)">Delivery Date *</label>
                     <input type="date" class="form-control" value="@(DeliveryDate?.ToString("yyyy-MM-dd"))"
                            @onchange="e => DeliveryDate = DateTime.TryParse(e.Value?.ToString(), out var d) ? d : (DateTime?)null" />
@@ -215,6 +227,7 @@
     Customer? SelCustomer;
     string SearchTxt="", BarcodeInput="", CustSearch="", SelPayment="Cash", InvoiceNotes="", Msg="", BarcodeMsg="";
     string? LastScanned;
+    string BookNo = "", BookNoWarning = "";
     bool IsWalkIn=true, HasTrial=false, IsDoorstep=false, IsErr, BarcodeMsgIsError;
     DateTime TrialDate = DateTime.Today.AddDays(7);
     DateTime? DeliveryDate;
@@ -337,11 +350,18 @@
         if (!Cart.Any()) { Msg="Cart is empty."; IsErr=true; return; }
         if (!IsWalkIn && SelCustomer==null) { Msg="Please select a customer."; IsErr=true; return; }
         if (RequiresDelivery && !DeliveryDate.HasValue) { Msg="Delivery Date is required for this order."; IsErr=true; return; }
+        if (RequiresDelivery && string.IsNullOrWhiteSpace(BookNo)) { Msg="Order Book No. is required for stitching orders."; IsErr=true; return; }
+        BookNoWarning = "";
+        if (RequiresDelivery && !string.IsNullOrWhiteSpace(BookNo))
+        {
+            if (await OrderSvc.IsBookNoDuplicateAsync(BookNo.Trim()))
+                BookNoWarning = $"Warning: Book No. '{BookNo.Trim()}' already exists in this branch.";
+        }
         var cartItems = Cart.Select(x => new CartItem { ProId=x.ProId,Name=x.Name,Price=x.Price,Cost=x.Cost,Quantity=x.Quantity,Notes=x.Notes,Category=x.Category }).ToList();
         var inv = new Invoice { CustomerId=IsWalkIn?null:SelCustomer?.CustomerId, CustomerName=IsWalkIn?"Walk-In Customer":SelCustomer?.CustomerName??"", OutletId=SelOutletId>0?SelOutletId:null, IsDoorstep=IsDoorstep, PaymentType=SelPayment, DiscountPct=DiscountPct, DiscountAmount=DiscountAmt, AmountPayed=AmountPaid, TrialDate=HasTrial?TrialDate:null, InvoiceNotes=InvoiceNotes };
         try
         {
-            var newId = await InvoiceSvc.InsertAsync(inv, cartItems, DeliveryDate);
+            var newId = await InvoiceSvc.InsertAsync(inv, cartItems, DeliveryDate, RequiresDelivery ? BookNo.Trim() : null);
             Msg = $"✓ Sale #{newId} done! Total: Rs.{Total:N2}  " + (Balance<=0?$"Change: Rs.{Math.Abs(Balance):N2}":$"Balance Due: Rs.{Balance:N2}");
             IsErr = false; 
             
@@ -362,6 +382,7 @@
 
             var items = await InvoiceSvc.GetItemsAsync(invoiceId);
             var deliveryDt = await InvoiceSvc.GetDeliveryDateAsync(invoiceId);
+            var bookNo = await InvoiceSvc.GetBookNoForInvoiceAsync(invoiceId);
 
             var itemsData = items.Select(x => new {
                 productName = x.ProductName,
@@ -373,6 +394,7 @@
 
             await JS.InvokeVoidAsync("printThermalInvoice", new {
                 invoiceId      = invoice.InvoiceId,
+                bookNo         = bookNo ?? "",
                 customerName   = invoice.CustomerName,
                 outlet         = invoice.OutletName ?? "",
                 invoiceDate    = invoice.InvoiceDate.ToString("dd MMM yyyy"),
@@ -403,7 +425,7 @@
     void ClearAll()
     {
         Cart.Clear(); SearchTxt=""; BarcodeInput=""; BarcodeMsg=""; CustSearch=""; SelCustomer=null; LastScanned=null;
-        IsWalkIn=true; HasTrial=false; IsDoorstep=false; InvoiceNotes=""; DeliveryDate=null;
+        IsWalkIn=true; HasTrial=false; IsDoorstep=false; InvoiceNotes=""; DeliveryDate=null; BookNo=""; BookNoWarning="";
         SelPayment=PaymentTypes.FirstOrDefault()?.TypeName??"Cash"; AmountPaid=0; DiscountPct=0; DiscountAmt=0; DiscountMode="pct"; CustomerDue=0; SelOutletId=0;
     }
 

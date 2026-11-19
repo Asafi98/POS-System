@@ -284,12 +284,14 @@
     async Task OnCustomerSearchKeyDown(KeyboardEventArgs e) { if (e.Key == "Enter") await Search(); }
 
     DateTime? SelDeliveryDate;
+    string? SelBookNo;
 
     async Task ViewInvoice(Invoice i)
     {
         SelInvoice = i;
         SelItems = await InvoiceSvc.GetItemsAsync(i.InvoiceId);
         SelDeliveryDate = await InvoiceSvc.GetDeliveryDateAsync(i.InvoiceId);
+        SelBookNo = await InvoiceSvc.GetBookNoForInvoiceAsync(i.InvoiceId);
         RefundChecked = SelItems.ToDictionary(x => x.ItemId, x => false);
     }
 
@@ -373,6 +375,7 @@
         {
             await JS.InvokeVoidAsync("printThermalInvoice", new {
                 invoiceId      = SelInvoice.InvoiceId,
+                bookNo         = SelBookNo ?? "",
                 customerName   = SelInvoice.CustomerName,
                 outlet         = SelInvoice.OutletName ?? "",
                 invoiceDate    = SelInvoice.InvoiceDate.ToString("dd MMM yyyy"),
