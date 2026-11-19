@@ -22,7 +22,7 @@
         <div style="display:flex;gap:8px;flex-wrap:wrap">
             <button class="btn btn-ghost btn-sm" @onclick="SetToday">Today</button>
             <button class="btn btn-ghost btn-sm" @onclick="SetThisWeek">This Week</button>
-            @if (IsAdmin) { <button class="btn btn-ghost btn-sm" @onclick="SetThisMonth">This Month</button> }
+            <button class="btn btn-ghost btn-sm" @onclick="SetThisMonth">This Month</button>
         </div>
         <button class="btn btn-primary" @onclick="Generate" disabled="@Loading">
             @(Loading ? "Generating..." : "Generate Report")
@@ -51,14 +51,11 @@ else if (Report != null)
          data-report-period="@(Report.StartDate == Report.EndDate ? Report.StartDate.ToString("dd MMMM yyyy") : $"{Report.StartDate:dd MMM yyyy} — {Report.EndDate:dd MMM yyyy}")">
 
         <!-- KPI summary cards -->
-        <div style="display:grid;grid-template-columns:repeat(@(IsAdmin ? 4 : 3),1fr);gap:12px;margin-bottom:20px" class="no-print">
+        <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin-bottom:20px" class="no-print">
             <div class="stat-card"><span class="stat-label">Total Sales</span><span class="stat-value">Rs.&nbsp;@Report.TotalSales.ToString("N0")</span><span class="stat-sub">@Report.Invoices.Count(x => x.InvoiceType == "Sale") sale invoice(s)</span></div>
             <div class="stat-card green"><span class="stat-label">Cash Received</span><span class="stat-value">Rs.&nbsp;@Report.TotalCashReceived.ToString("N0")</span><span class="stat-sub">@Report.CashCollectionRate.ToString("F1")% collection rate</span></div>
             <div class="stat-card rust"><span class="stat-label">Outstanding Balance</span><span class="stat-value">Rs.&nbsp;@Report.TotalOutstanding.ToString("N0")</span><span class="stat-sub">@Report.OutstandingPercentage.ToString("F1")% of sales</span></div>
-            @if (IsAdmin)
-            {
-                <div class="stat-card red"><span class="stat-label">Total Expenses</span><span class="stat-value">Rs.&nbsp;@Report.TotalExpenses.ToString("N0")</span><span class="stat-sub">@Report.Expenses.Count expense(s)</span></div>
-            }
+            <div class="stat-card red"><span class="stat-label">Total Expenses</span><span class="stat-value">Rs.&nbsp;@Report.TotalExpenses.ToString("N0")</span><span class="stat-sub">@Report.Expenses.Count expense(s)</span></div>
         </div>
 
         <!-- ─── INVOICES ────────────────────────────────────────────── -->
@@ -215,7 +212,7 @@ else if (Report != null)
         }
 
         <!-- ─── EXPENSES (admin only) ─────────────────────────────────── -->
-        @if (IsAdmin && Report.Expenses.Any())
+        @if (Report.Expenses.Any())
         {
             <div style="margin-bottom:22px">
                 <div class="section-divider">Expenses (@Report.Expenses.Count)</div>
@@ -247,10 +244,8 @@ else if (Report != null)
             </div>
         }
 
-        <!-- ─── ADMIN-ONLY: Invoice Status, Payment Methods, Top Customers, Outstanding, Expense Breakdown ─── -->
-        @if (IsAdmin)
-        {
-            @if (Report.Invoices.Any())
+        <!-- ─── Invoice Status, Payment Methods, Top Customers, Outstanding, Expense Breakdown ─── -->
+        @if (Report.Invoices.Any())
             {
                 <div style="margin-bottom:22px">
                     <div class="section-divider">Invoice Status Summary</div>
@@ -357,7 +352,6 @@ else if (Report != null)
                     </div>
                 </div>
             }
-        }
 
         @if (!Report.Invoices.Any() && !Report.Orders.Any() && !Report.Expenses.Any() && !Report.Payments.Any())
         {
@@ -372,7 +366,7 @@ else
 {
     <div class="card" style="text-align:center;padding:50px;color:var(--ink-faint)">
         <div style="font-size:15px;margin-bottom:6px;color:var(--ink-muted)">Select a date range and click Generate Report</div>
-        <div style="font-size:12px">Includes sales, orders and payments for the period@(IsAdmin ? " plus expenses and financial analysis" : "")</div>
+        <div style="font-size:12px">Includes sales, orders and payments for the period plus expenses and financial analysis</div>
     </div>
 }
 
