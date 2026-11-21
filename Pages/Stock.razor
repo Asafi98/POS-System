@@ -133,15 +133,20 @@
     ElementReference _addSearchRef;
     DotNetObjectReference<Stock>? _dotNetRef;
     bool _jsInit;
+    bool _addSearchInit;
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
-        if (firstRender && !_jsInit)
+        if (!_jsInit)
         {
             _dotNetRef = DotNetObjectReference.Create(this);
             await JS.InvokeVoidAsync("blazorDebounce.init", _searchRef, _dotNetRef, "OnSearchDebounced", 300);
-            await JS.InvokeVoidAsync("blazorDebounce.init", _addSearchRef, _dotNetRef, "OnAddSearchDebounced", 300);
             _jsInit = true;
+        }
+        if (Tab == 2 && !_addSearchInit && _dotNetRef != null)
+        {
+            await JS.InvokeVoidAsync("blazorDebounce.init", _addSearchRef, _dotNetRef, "OnAddSearchDebounced", 300);
+            _addSearchInit = true;
         }
     }
 
