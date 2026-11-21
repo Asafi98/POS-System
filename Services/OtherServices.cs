@@ -37,7 +37,9 @@ public class OrderService
             SELECT oi.order_item_id AS OrderItemId, oi.order_id AS OrderId,
                    oi.pro_id AS ProId, oi.product_name AS ProductName,
                    IFNULL(p.pro_cat, '') AS ProCat,
-                   oi.quantity AS Quantity, oi.item_notes AS ItemNotes,
+                   oi.quantity AS Quantity,
+                   IFNULL(oi.cancelled_qty, 0) AS CancelledQty,
+                   oi.item_notes AS ItemNotes,
                    IFNULL(oi.item_status, 'Pending') AS ItemStatus,
                    oi.garment_type AS GarmentType,
                    IFNULL(oi.is_outsourced, 0) AS IsOutsourced,
@@ -165,6 +167,59 @@ public class OrderService
         await conn.ExecuteAsync(
             "UPDATE orders SET book_no=NULLIF(@bno, '') WHERE order_id=@id",
             new { bno = bookNo?.Trim() ?? "", id = orderId });
+    }
+
+    public async Task CancelItemQuantityAsync(int orderItemId, int cancelQty, string? cancelledBy = null)
+    {
+        using var conn = _db.CreateConnection();
+        await conn.OpenAsync();
+        using var tx = await conn.BeginTransactionAsync();
+        try
+        {
+            var item = await conn.QuerySingleAsync<(int OrderId, int Quantity, int CancelledQty)>(
+                "SELECT order_id AS OrderId, quantity AS Quantity, IFNULL(cancelled_qty,0) AS CancelledQty FROM order_items WHERE order_item_id=@id",
+                new { id = orderItemId }, tx);
+
+            int newCancelled = item.CancelledQty + cancelQty;
+            if (newCancelled > item.Quantity)
+                throw new InvalidOperationException("Cannot cancel more than ordered quantity.");
+
+            bool fullyCancel = newCancelled == item.Quantity;
+
+            await conn.ExecuteAsync(@"
+                UPDATE order_items
+                SET cancelled_qty = @cq,
+                    item_status = CASE WHEN @full = 1 THEN 'Cancelled' ELSE item_status END
+                WHERE order_item_id = @id",
+                new { cq = newCancelled, full = fullyCancel ? 1 : 0, id = orderItemId }, tx);
+
+            await conn.ExecuteAsync(@"
+                INSERT INTO order_status_history(order_id, order_item_id, status, changed_by)
+                VALUES(@oid, @iid, @s, NULLIF(@by, ''))",
+                new { oid = item.OrderId, iid = orderItemId,
+                      s = fullyCancel ? "Cancelled" : $"Cancelled {cancelQty} qty",
+                      by = cancelledBy ?? string.Empty }, tx);
+
+            var itemStatuses = (await conn.QueryAsync<string>(
+                "SELECT item_status FROM order_items WHERE order_id=@id",
+                new { id = item.OrderId }, tx)).ToList();
+
+            string orderStatus;
+            var distinct = itemStatuses.Distinct().ToList();
+            if (distinct.Count == 1)
+                orderStatus = distinct[0];
+            else if (distinct.All(s => s == "Cancelled"))
+                orderStatus = "Cancelled";
+            else
+                orderStatus = "Partial";
+
+            await conn.ExecuteAsync(
+                "UPDATE orders SET order_status=@s WHERE order_id=@id",
+                new { s = orderStatus, id = item.OrderId }, tx);
+
+            await tx.CommitAsync();
+        }
+        catch { await tx.RollbackAsync(); throw; }
     }
 
     public async Task<List<OrderStatusHistory>> GetStatusHistoryAsync(int orderId)
@@ -332,7 +387,9 @@ public class OrderService
                 SELECT oi.order_item_id AS OrderItemId, oi.order_id AS OrderId,
                        oi.pro_id AS ProId, oi.product_name AS ProductName,
                        IFNULL(p.pro_cat, '') AS ProCat,
-                       oi.quantity AS Quantity, oi.item_notes AS ItemNotes,
+                       oi.quantity AS Quantity,
+                       IFNULL(oi.cancelled_qty, 0) AS CancelledQty,
+                       oi.item_notes AS ItemNotes,
                        IFNULL(oi.item_status, 'Pending') AS ItemStatus,
                        oi.garment_type AS GarmentType,
                        IFNULL(oi.is_outsourced, 0) AS IsOutsourced,
@@ -376,7 +433,9 @@ public class OrderService
             SELECT oi.order_item_id AS OrderItemId, oi.order_id AS OrderId,
                    oi.pro_id AS ProId, oi.product_name AS ProductName,
                    IFNULL(p.pro_cat, '') AS ProCat,
-                   oi.quantity AS Quantity, oi.item_notes AS ItemNotes,
+                   oi.quantity AS Quantity,
+                   IFNULL(oi.cancelled_qty, 0) AS CancelledQty,
+                   oi.item_notes AS ItemNotes,
                    IFNULL(oi.item_status, 'Pending') AS ItemStatus,
                    oi.garment_type AS GarmentType,
                    IFNULL(oi.is_outsourced, 0) AS IsOutsourced,

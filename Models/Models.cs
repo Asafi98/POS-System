@@ -236,6 +236,8 @@ public class OrderItem
     public string ProductName { get; set; } = "";
     public string? ProCat { get; set; }
     public int Quantity { get; set; } = 1;
+    public int CancelledQty { get; set; }
+    public int ActiveQty => Quantity - CancelledQty;
     public string? ItemNotes { get; set; }
     public string ItemStatus { get; set; } = "Pending";
     public string? GarmentType { get; set; }

@@ -128,7 +128,11 @@
                         <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:4px">
                             <div>
                                 <span style="font-weight:500">@item.ProductName</span>
-                                <span style="color:var(--gold);margin-left:6px">x@item.Quantity</span>
+                                <span style="color:var(--gold);margin-left:6px">x@item.ActiveQty</span>
+                                @if (item.CancelledQty > 0)
+                                {
+                                    <span style="color:var(--rust);font-size:11px;margin-left:4px">(@item.CancelledQty cancelled)</span>
+                                }
                                 @if (!string.IsNullOrEmpty(item.GarmentType))
                                 {
                                     <span class="badge badge-info" style="margin-left:6px;font-size:10px">@item.GarmentType</span>
@@ -166,10 +170,26 @@
                             {
                                 <button class="btn btn-ghost btn-sm" style="color:var(--rust)" @onclick="() => StartResend(item)">Resend for Fixing</button>
                             }
+                            @if (item.ItemStatus != "Cancelled" && item.ItemStatus != "Delivered" && item.ActiveQty > 0)
+                            {
+                                <button class="btn btn-ghost btn-sm" style="color:var(--rust)" @onclick="() => StartCancelQty(item)">Cancel Qty</button>
+                            }
                             <button class="btn btn-ghost btn-sm" @onclick="() => ToggleRemarks(item)">
                                 Remarks@(RemarkCounts.TryGetValue(item.OrderItemId, out var rc) && rc > 0 ? $" ({rc})" : "")
                             </button>
                         </div>
+
+                        @if (CancelQtyItemId == item.OrderItemId)
+                        {
+                            <div style="margin-top:8px;padding:8px;background:rgba(255,64,64,0.08);border:1px solid var(--rust);border-radius:6px">
+                                <div style="font-size:12px;color:var(--rust);margin-bottom:6px">Cancel how many? (max @item.ActiveQty)</div>
+                                <div style="display:flex;gap:6px;align-items:center">
+                                    <input type="number" class="form-control" style="width:80px;font-size:13px" min="1" max="@item.ActiveQty" @bind="CancelQtyInput" />
+                                    <button class="btn btn-sm" style="background:var(--rust);color:#fff" @onclick="() => ConfirmCancelQty(item)">Confirm Cancel</button>
+                                    <button class="btn btn-ghost btn-sm" @onclick="() => CancelQtyItemId = null">Back</button>
+                                </div>
+                            </div>
+                        }
 
                         @if (RemarkItemId == item.OrderItemId)
                         {
@@ -549,6 +569,35 @@
             Msg = $"Order #{id} → {status}."; IsErr = false; ApplyFilter();
         }
         catch { Msg = "Something went wrong. Please try again."; IsErr = true; }
+    }
+
+    // ── Cancel quantity ──
+    int? CancelQtyItemId;
+    int CancelQtyInput = 1;
+
+    void StartCancelQty(OrderItem item)
+    {
+        CancelQtyItemId = item.OrderItemId;
+        CancelQtyInput = 1;
+    }
+
+    async Task ConfirmCancelQty(OrderItem item)
+    {
+        if (CancelQtyInput < 1 || CancelQtyInput > item.ActiveQty) return;
+        try
+        {
+            await OrderSvc.CancelItemQuantityAsync(item.OrderItemId, CancelQtyInput, AuthSvc.LoggedInUser);
+            CancelQtyItemId = null;
+            await RefreshOrder();
+            AllOrders = (await OrderSvc.GetAllWithItemsAsync()).Where(o => o.HasUnstitched).ToList();
+            ApplyFilter();
+            Msg = $"Cancelled {CancelQtyInput} of '{item.ProductName}'."; IsErr = false;
+        }
+        catch (Exception ex)
+        {
+            Msg = ex.Message.Contains("Cannot cancel") ? ex.Message : "Something went wrong. Please try again.";
+            IsErr = true;
+        }
     }
 
     // ── Per-item tracking ──
