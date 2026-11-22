@@ -59,7 +59,7 @@
             </div>
             <div class="cart-table">
                 <table>
-                    <thead><tr><th>Product</th><th>Barcode</th><th>Price</th><th>Qty</th><th>Total</th><th>Profit</th><th>Notes</th><th></th></tr></thead>
+                    <thead><tr><th>Product</th><th>Barcode</th><th>Garment</th><th>Price</th><th>Qty</th><th>Total</th><th>Profit</th><th>Notes</th><th></th></tr></thead>
                     <tbody>
                         @foreach (var item in Cart)
                         {
@@ -67,6 +67,19 @@
                             <tr>
                                 <td style="font-weight:500">@it.Name</td>
                                 <td style="font-size:11px;color:var(--ink-faint);font-family:monospace">@(it.Barcode ?? "—")</td>
+                                <td>
+                                    @if (IsStitchingCategory(it.Category))
+                                    {
+                                        <select class="form-control" style="width:120px;padding:4px 6px;font-size:12px" value="@it.GarmentType" @onchange="e => it.GarmentType = e.Value?.ToString()">
+                                            <option value="">— Select —</option>
+                                            @foreach (var gt in GarmentTypes) { <option value="@gt">@gt</option> }
+                                        </select>
+                                    }
+                                    else
+                                    {
+                                        <span style="color:var(--ink-faint);font-size:11px">—</span>
+                                    }
+                                </td>
                                 <td>
                                     <input type="number" class="form-control" style="width:90px;padding:4px 6px" min="0" step="0.01"
                                            value="@it.Price"
@@ -80,7 +93,7 @@
                                 <td><button class="btn btn-danger btn-sm" @onclick="() => Cart.Remove(it)">✕</button></td>
                             </tr>
                         }
-                        @if (!Cart.Any()) { <tr><td colspan="8" style="text-align:center;color:var(--ink-faint);padding:30px">Cart empty — scan or search above.</td></tr> }
+                        @if (!Cart.Any()) { <tr><td colspan="9" style="text-align:center;color:var(--ink-faint);padding:30px">Cart empty — scan or search above.</td></tr> }
                     </tbody>
                 </table>
             </div>
@@ -234,6 +247,9 @@
         _custSearchDebounce.Dispose();
         return ValueTask.CompletedTask;
     }
+    static readonly string[] GarmentTypes = { "Shirt", "Pant", "Waistcoat", "Shalwar Kameez", "Coat", "Sherwani", "Prince Coat", "2-Piece Suit" };
+    bool IsStitchingCategory(string? cat) => cat is "Unstitched" or "Services";
+
     class PosCartItem
     {
         public int? ProId { get; set; }
@@ -244,6 +260,7 @@
         public int Quantity { get; set; } = 1;
         public string? Notes { get; set; }
         public string? Category { get; set; }
+        public string? GarmentType { get; set; }
         public decimal Total => Price * Quantity;
         public decimal Profit => (Price - Cost) * Quantity;
     }
@@ -368,6 +385,8 @@
     {
         if (!Cart.Any()) { Msg="Cart is empty."; IsErr=true; return; }
         if (!IsWalkIn && SelCustomer==null) { Msg="Please select a customer."; IsErr=true; return; }
+        var missingGarment = Cart.FirstOrDefault(x => IsStitchingCategory(x.Category) && string.IsNullOrEmpty(x.GarmentType));
+        if (missingGarment != null) { Msg=$"Please select a garment type for '{missingGarment.Name}'."; IsErr=true; return; }
         if (RequiresDelivery && !DeliveryDate.HasValue) { Msg="Delivery Date is required for this order."; IsErr=true; return; }
         if (RequiresDelivery && string.IsNullOrWhiteSpace(BookNo)) { Msg="Order Book No. is required for stitching orders."; IsErr=true; return; }
         BookNoWarning = "";
@@ -376,7 +395,7 @@
             if (await OrderSvc.IsBookNoDuplicateAsync(BookNo.Trim()))
                 BookNoWarning = $"Warning: Book No. '{BookNo.Trim()}' already exists in this branch.";
         }
-        var cartItems = Cart.Select(x => new CartItem { ProId=x.ProId,Name=x.Name,Price=x.Price,Cost=x.Cost,Quantity=x.Quantity,Notes=x.Notes,Category=x.Category }).ToList();
+        var cartItems = Cart.Select(x => new CartItem { ProId=x.ProId,Name=x.Name,Price=x.Price,Cost=x.Cost,Quantity=x.Quantity,Notes=x.Notes,Category=x.Category,GarmentType=x.GarmentType }).ToList();
         var inv = new Invoice { CustomerId=IsWalkIn?null:SelCustomer?.CustomerId, CustomerName=IsWalkIn?"Walk-In Customer":SelCustomer?.CustomerName??"", OutletId=SelOutletId>0?SelOutletId:null, IsDoorstep=IsDoorstep, PaymentType=SelPayment, DiscountPct=DiscountPct, DiscountAmount=DiscountAmt, AmountPayed=AmountPaid, TrialDate=HasTrial?TrialDate:null, InvoiceNotes=InvoiceNotes };
         try
         {
