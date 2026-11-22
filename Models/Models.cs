@@ -96,6 +96,7 @@ public class Product
     public int? CatId { get; set; }
     public string? ProBarcode { get; set; }
     public string? ProDescription { get; set; }
+    public string? GarmentType { get; set; }
     public decimal ProfitMargin { get; set; }
     public bool IsActive { get; set; } = true;
 }

@@ -16,6 +16,7 @@ public class ProductService
             SELECT pro_id AS ProId, pro_name AS ProName, pro_price AS ProPrice,
                    pro_cost AS ProCost, pro_cat AS ProCat, cat_id AS CatId,
                    pro_barcode AS ProBarcode, pro_description AS ProDescription,
+                   garment_type AS GarmentType,
                    IFNULL(profit_margin, 0) AS ProfitMargin, is_active AS IsActive
             FROM products WHERE is_active=1 ORDER BY pro_name LIMIT 500");
         return r.ToList();
@@ -27,8 +28,8 @@ public class ProductService
         var r = await conn.QueryAsync<Product>(@"
             SELECT pro_id AS ProId, pro_name AS ProName, pro_price AS ProPrice,
                    pro_cost AS ProCost, pro_cat AS ProCat, cat_id AS CatId,
-                   pro_barcode AS ProBarcode, IFNULL(profit_margin, 0) AS ProfitMargin,
-                   is_active AS IsActive
+                   pro_barcode AS ProBarcode, garment_type AS GarmentType,
+                   IFNULL(profit_margin, 0) AS ProfitMargin, is_active AS IsActive
             FROM products
             WHERE is_active=1 AND (pro_name LIKE @t OR pro_barcode LIKE @b OR pro_cat LIKE @t)
             LIMIT 50",
@@ -44,19 +45,21 @@ public class ProductService
         if (p.ProCost < 0)  throw new ArgumentException("Cost price cannot be negative.");
         using var conn = _db.CreateConnection();
         await conn.ExecuteAsync(@"
-            INSERT INTO products(pro_name, pro_price, pro_cost, pro_cat, cat_id, pro_barcode, pro_description)
+            INSERT INTO products(pro_name, pro_price, pro_cost, pro_cat, cat_id, pro_barcode, pro_description, garment_type)
             VALUES(@ProName, @ProPrice, @ProCost,
                    NULLIF(@ProCat, ''),
                    @CatId,
                    NULLIF(@ProBarcode, ''),
-                   NULLIF(@ProDescription, ''))",
+                   NULLIF(@ProDescription, ''),
+                   NULLIF(@GarmentType, ''))",
             new
             {
                 p.ProName, p.ProPrice, p.ProCost,
                 ProCat        = p.ProCat         ?? string.Empty,
                 p.CatId,
                 ProBarcode    = p.ProBarcode     ?? string.Empty,
-                ProDescription= p.ProDescription ?? string.Empty
+                ProDescription= p.ProDescription ?? string.Empty,
+                GarmentType   = p.GarmentType    ?? string.Empty
             });
     }
 
@@ -71,7 +74,8 @@ public class ProductService
                 pro_cat         = NULLIF(@ProCat, ''),
                 cat_id          = @CatId,
                 pro_barcode     = NULLIF(@ProBarcode, ''),
-                pro_description = NULLIF(@ProDescription, '')
+                pro_description = NULLIF(@ProDescription, ''),
+                garment_type    = NULLIF(@GarmentType, '')
             WHERE pro_id=@ProId",
             new
             {
@@ -79,7 +83,8 @@ public class ProductService
                 ProCat         = p.ProCat         ?? string.Empty,
                 p.CatId,
                 ProBarcode     = p.ProBarcode     ?? string.Empty,
-                ProDescription = p.ProDescription ?? string.Empty
+                ProDescription = p.ProDescription ?? string.Empty,
+                GarmentType    = p.GarmentType    ?? string.Empty
             });
     }
 
