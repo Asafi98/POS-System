@@ -18,7 +18,7 @@ public class ProductService
                    pro_barcode AS ProBarcode, pro_description AS ProDescription,
                    garment_type AS GarmentType,
                    IFNULL(profit_margin, 0) AS ProfitMargin, is_active AS IsActive
-            FROM products WHERE is_active=1 ORDER BY pro_name LIMIT 500");
+            FROM products WHERE is_active=1 ORDER BY pro_name");
         return r.ToList();
     }
 
