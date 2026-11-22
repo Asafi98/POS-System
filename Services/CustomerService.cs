@@ -19,7 +19,7 @@ public class CustomerService
                    customer_email AS CustomerEmail, customer_notes AS CustomerNotes,
                    IFNULL(date_acquired, DATE(created_at)) AS DateAcquired,
                    is_active AS IsActive, created_at AS CreatedAt
-            FROM customer WHERE is_active=1 ORDER BY customername LIMIT 500");
+            FROM customer WHERE is_active=1 ORDER BY customername");
         return r.ToList();
     }
 
