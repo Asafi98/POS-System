@@ -196,6 +196,25 @@ public class InvoiceService
         return r.ToList();
     }
 
+    public async Task<OutsourceRules> GetOutsourceRulesAsync()
+    {
+        using var conn = _db.CreateConnection();
+        await conn.OpenAsync();
+        return await LoadOutsourceRulesAsync(conn, null);
+    }
+
+    static async Task<OutsourceRules> LoadOutsourceRulesAsync(System.Data.Common.DbConnection conn, System.Data.Common.DbTransaction? tx)
+    {
+        var types = await conn.QueryAsync<string>(
+            "SELECT garment_type FROM outsource_settings WHERE is_active=1 AND garment_type IS NOT NULL", transaction: tx);
+        var names = await conn.QueryAsync<string>(
+            "SELECT article_name FROM outsource_articles WHERE is_active=1", transaction: tx);
+        var rules = new OutsourceRules();
+        foreach (var t in types) rules.GarmentTypes.Add(t.Trim());
+        foreach (var n in names) rules.ArticleNames.Add(n.Trim());
+        return rules;
+    }
+
     public async Task<int> InsertAsync(Invoice inv, List<CartItem> cartItems, DateTime? deliveryDate, string? bookNo = null)
     {
         if (cartItems == null || cartItems.Count == 0)
@@ -268,11 +287,15 @@ public class InvoiceService
                 }
             }
 
+            var rules = await LoadOutsourceRulesAsync(conn, tx);
+
             // An Order is created whenever the cart has an "Unstitched" item (a stitching/tailoring
-            // job) or a trial date was set. Delivery Date is required by the caller in that case.
+            // job), an outsourced item (whatever its category), or a trial date was set.
+            // Delivery Date is required by the caller in that case.
             bool hasOrderItem = cartItems.Any(c =>
                 string.Equals(c.Category, "Unstitched", StringComparison.OrdinalIgnoreCase) ||
-                string.Equals(c.Category, "Services", StringComparison.OrdinalIgnoreCase));
+                string.Equals(c.Category, "Services", StringComparison.OrdinalIgnoreCase) ||
+                rules.Matches(c.Name, c.GarmentType));
 
             if (inv.TrialDate.HasValue || hasOrderItem)
             {
@@ -297,24 +320,19 @@ public class InvoiceService
                     VALUES(@oid, 'Pending', NULLIF(@by, ''))",
                     new { oid = orderId, by = inv.CreatedBy ?? string.Empty }, tx);
 
-                // Load outsource settings to flag outsourced items
-                var outsourced = (await conn.QueryAsync<string>(
-                    "SELECT garment_type FROM outsource_settings WHERE is_active=1",
-                    transaction: tx)).ToHashSet(StringComparer.OrdinalIgnoreCase);
-
                 foreach (var item in cartItems)
                 {
-                    bool isOutsrc = !string.IsNullOrEmpty(item.GarmentType)
-                        && outsourced.Contains(item.GarmentType);
+                    bool isOutsrc = rules.Matches(item.Name, item.GarmentType);
 
                     await conn.ExecuteAsync(@"
                         INSERT INTO order_items(order_id, pro_id, product_name, quantity,
-                            item_status, garment_type, is_outsourced)
-                        VALUES(@oid, @pid, @pname, @qty, 'Pending', @gt, @iso)",
+                            item_status, garment_type, is_outsourced, outsource_book_no)
+                        VALUES(@oid, @pid, @pname, @qty, 'Pending', @gt, @iso, NULLIF(@obn, ''))",
                         new { oid = orderId, pid = item.ProId, pname = item.Name,
                               qty = item.Quantity,
                               gt = item.GarmentType ?? (object)DBNull.Value,
-                              iso = isOutsrc }, tx);
+                              iso = isOutsrc,
+                              obn = isOutsrc ? (item.OutsourceBookNo ?? "").Trim() : "" }, tx);
                 }
             }
 

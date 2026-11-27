@@ -131,8 +131,21 @@ public class CartItem
     public string? Notes { get; set; }
     public string? Category { get; set; }
     public string? GarmentType { get; set; }
+    public string? OutsourceBookNo { get; set; }
     public decimal Total => Price * Quantity;
     public decimal Profit => (Price - Cost) * Quantity;
+}
+
+// Which sold items go to the factory's Outsourcing page: a listed garment type, or an item
+// name exactly matching a listed article name (case-insensitive). Mirrors the Factory app.
+public class OutsourceRules
+{
+    public HashSet<string> GarmentTypes { get; init; } = new(StringComparer.OrdinalIgnoreCase);
+    public HashSet<string> ArticleNames { get; init; } = new(StringComparer.OrdinalIgnoreCase);
+
+    public bool Matches(string? name, string? garmentType) =>
+        (!string.IsNullOrWhiteSpace(garmentType) && GarmentTypes.Contains(garmentType.Trim())) ||
+        (!string.IsNullOrWhiteSpace(name) && ArticleNames.Contains(name.Trim()));
 }
 
 public class Invoice
@@ -244,6 +257,7 @@ public class OrderItem
     public string? GarmentType { get; set; }
     public bool IsOutsourced { get; set; }
     public string? OutsourceVendor { get; set; }
+    public string? OutsourceBookNo { get; set; }
     public DateTime? SentToFactoryAt { get; set; }
     public DateTime? FactoryAcceptedAt { get; set; }
     public DateTime? SentToShopAt { get; set; }

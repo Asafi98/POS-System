@@ -148,6 +148,24 @@
                         {
                             <div style="font-size:11px;color:var(--ink-faint);margin-top:4px">@item.ItemNotes</div>
                         }
+                        @if (item.IsOutsourced || !string.IsNullOrEmpty(item.OutsourceBookNo))
+                        {
+                            var osItem = item;
+                            <div style="display:flex;align-items:center;gap:6px;margin-top:6px;font-size:12px">
+                                <span style="color:var(--ink-muted)">O/S Book No.:</span>
+                                @if (EditOsItemId == osItem.OrderItemId)
+                                {
+                                    <input class="form-control" style="width:120px;padding:2px 6px;font-size:12px" maxlength="30" @bind="EditOsBookNo" />
+                                    <button class="btn btn-sm btn-primary" style="padding:2px 8px;font-size:11px" @onclick="() => SaveOsBookNo(osItem)">Save</button>
+                                    <button class="btn btn-sm btn-ghost" style="padding:2px 6px;font-size:11px" @onclick="() => EditOsItemId = null">✕</button>
+                                }
+                                else
+                                {
+                                    <span style="font-weight:600;color:var(--gold)">@(osItem.OutsourceBookNo ?? "—")</span>
+                                    <button class="btn btn-sm btn-ghost" style="padding:1px 6px;font-size:11px" @onclick="() => StartEditOsBookNo(osItem)">Edit</button>
+                                }
+                            </div>
+                        }
 
                         <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:8px">
                             @if (item.ItemStatus == "Pending")
@@ -466,6 +484,33 @@
             items        = itemsJson,
             measurements = measureBlocks
         });
+    }
+
+    int? EditOsItemId;
+    string EditOsBookNo = "";
+
+    void StartEditOsBookNo(OrderItem item)
+    {
+        EditOsItemId = item.OrderItemId;
+        EditOsBookNo = item.OutsourceBookNo ?? "";
+    }
+
+    async Task SaveOsBookNo(OrderItem item)
+    {
+        var trimmed = EditOsBookNo.Trim();
+        if (trimmed.Length > 30) { Msg = "O/S Book No. can be at most 30 characters."; IsErr = true; return; }
+        try
+        {
+            var duplicate = !string.IsNullOrEmpty(trimmed) && await OrderSvc.IsOutsourceBookNoDuplicateAsync(trimmed, item.OrderItemId);
+            await OrderSvc.UpdateOutsourceBookNoAsync(item.OrderItemId, trimmed);
+            item.OutsourceBookNo = string.IsNullOrEmpty(trimmed) ? null : trimmed;
+            EditOsItemId = null;
+            Msg = duplicate
+                ? $"Warning: O/S Book No. '{trimmed}' already exists — saved anyway."
+                : $"O/S Book No. for '{item.ProductName}' updated to '{trimmed}'.";
+            IsErr = false;
+        }
+        catch (Exception ex) { Msg = $"Could not save the O/S Book No.: {ex.Message}"; IsErr = true; }
     }
 
     async Task SaveBookNo()

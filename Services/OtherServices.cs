@@ -44,6 +44,7 @@ public class OrderService
                    oi.garment_type AS GarmentType,
                    IFNULL(oi.is_outsourced, 0) AS IsOutsourced,
                    oi.outsource_vendor AS OutsourceVendor,
+                   oi.outsource_book_no AS OutsourceBookNo,
                    oi.sent_to_factory_at AS SentToFactoryAt,
                    oi.factory_accepted_at AS FactoryAcceptedAt,
                    oi.sent_to_shop_at AS SentToShopAt
@@ -167,6 +168,25 @@ public class OrderService
         await conn.ExecuteAsync(
             "UPDATE orders SET book_no=NULLIF(@bno, '') WHERE order_id=@id",
             new { bno = bookNo?.Trim() ?? "", id = orderId });
+    }
+
+    // Outsourcing sizing-book numbers live on each order line, separate from orders.book_no.
+    public async Task<bool> IsOutsourceBookNoDuplicateAsync(string bookNo, int? excludeOrderItemId = null)
+    {
+        if (string.IsNullOrWhiteSpace(bookNo)) return false;
+        using var conn = _db.CreateConnection();
+        var count = await conn.QuerySingleAsync<int>(
+            "SELECT COUNT(*) FROM order_items WHERE outsource_book_no=@bno AND (@eid IS NULL OR order_item_id<>@eid)",
+            new { bno = bookNo.Trim(), eid = excludeOrderItemId });
+        return count > 0;
+    }
+
+    public async Task UpdateOutsourceBookNoAsync(int orderItemId, string? bookNo)
+    {
+        using var conn = _db.CreateConnection();
+        await conn.ExecuteAsync(
+            "UPDATE order_items SET outsource_book_no=NULLIF(@bno, '') WHERE order_item_id=@id",
+            new { bno = bookNo?.Trim() ?? "", id = orderItemId });
     }
 
     public async Task CancelItemQuantityAsync(int orderItemId, int cancelQty, string? cancelledBy = null)

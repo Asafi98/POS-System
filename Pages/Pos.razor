@@ -65,7 +65,18 @@
                         {
                             var it = item;
                             <tr>
-                                <td style="font-weight:500">@it.Name</td>
+                                <td style="font-weight:500">
+                                    @it.Name
+                                    @if (IsOutsourced(it))
+                                    {
+                                        <div style="display:flex;align-items:center;gap:6px;margin-top:4px">
+                                            <span class="badge badge-slate" style="font-size:10px">Outsourced</span>
+                                            <input class="form-control" style="width:130px;padding:3px 6px;font-size:12px;border-color:@(string.IsNullOrWhiteSpace(it.OutsourceBookNo) ? "var(--gold)" : "var(--border2)")"
+                                                   maxlength="30" placeholder="O/S Book No. *" title="Number in the outsourcing sizing book"
+                                                   @bind="it.OutsourceBookNo" @bind:event="oninput" />
+                                        </div>
+                                    }
+                                </td>
                                 <td style="font-size:11px;color:var(--ink-faint);font-family:monospace">@(it.Barcode ?? "—")</td>
                                 <td>
                                     <input type="number" class="form-control" style="width:90px;padding:4px 6px" min="0" step="0.01"
@@ -125,7 +136,7 @@
             <div class="card-title">Order Info</div>
             <div class="form-group"><label style="display:flex;align-items:center;gap:6px;cursor:pointer;font-size:11px;color:var(--ink-muted);font-weight:700;text-transform:uppercase;letter-spacing:.4px"><input type="checkbox" @bind="HasTrial" /> Includes Stitching / Trial</label></div>
             @if (HasTrial) { <div class="form-group"><label>Trial Date</label><input type="date" class="form-control" @bind="TrialDate" /></div> }
-            @if (RequiresDelivery)
+            @if (RequiresInHouseBookNo)
             {
                 <div class="form-group">
                     <label style="color:var(--gold)">Order Book No. *</label>
@@ -136,13 +147,19 @@
                     }
                 </div>
             }
+            @if (Cart.Any(IsOutsourced))
+            {
+                <div style="font-size:11px;color:var(--ink-muted);margin:-4px 0 10px">
+                    Outsourced items use the outsourcing sizing book — enter the <strong>O/S Book No.</strong> beside each one in the cart.
+                </div>
+            }
             @if (RequiresDelivery)
             {
                 <div class="form-group">
                     <label style="color:var(--gold)">Delivery Date *</label>
                     <input type="date" class="form-control" value="@(DeliveryDate?.ToString("yyyy-MM-dd"))"
                            @onchange="e => DeliveryDate = DateTime.TryParse(e.Value?.ToString(), out var d) ? d : (DateTime?)null" />
-                    <div style="font-size:11px;color:var(--ink-faint);margin-top:3px">Required — this order includes an Unstitched item or a trial.</div>
+                    <div style="font-size:11px;color:var(--ink-faint);margin-top:3px">Required — this order includes an Unstitched or outsourced item, or a trial.</div>
                 </div>
             }
             <div class="form-group"><label>Notes (optional)</label><textarea class="form-control" rows="2" @bind="InvoiceNotes" placeholder="Special instructions..."></textarea></div>
@@ -245,9 +262,23 @@
         public string? Notes { get; set; }
         public string? Category { get; set; }
         public string? GarmentType { get; set; }
+        public string? OutsourceBookNo { get; set; }
         public decimal Total => Price * Quantity;
         public decimal Profit => (Price - Cost) * Quantity;
     }
+
+    OutsourceRules Rules = new();
+    string _confirmedDuplicates = "";
+
+    bool IsOutsourced(PosCartItem c) => Rules.Matches(c.Name, c.GarmentType);
+
+    static bool IsOrderCategory(PosCartItem c) =>
+        string.Equals(c.Category, "Unstitched", StringComparison.OrdinalIgnoreCase) ||
+        string.Equals(c.Category, "Services", StringComparison.OrdinalIgnoreCase);
+
+    // The in-house sizing book is needed unless every order item in the cart is outsourced.
+    bool RequiresInHouseBookNo => RequiresDelivery &&
+        (Cart.Any(c => !IsOutsourced(c) && IsOrderCategory(c)) || !Cart.Any(IsOutsourced));
 
     List<PosCartItem> Cart = new();
     List<Product> SearchResults = new();
@@ -274,7 +305,7 @@
 
     // Delivery Date is mandatory whenever this sale will create an Order —
     // i.e. it includes an "Unstitched" item, or a trial date was set.
-    bool RequiresDelivery => HasTrial || Cart.Any(c => string.Equals(c.Category, "Unstitched", StringComparison.OrdinalIgnoreCase));
+    bool RequiresDelivery => HasTrial || Cart.Any(c => string.Equals(c.Category, "Unstitched", StringComparison.OrdinalIgnoreCase)) || Cart.Any(IsOutsourced);
 
     void ToggleDiscountMode()
     {
@@ -307,6 +338,7 @@
         Outlets = await LookupSvc.GetOutletsAsync();
         PaymentTypes = await LookupSvc.GetPaymentTypesAsync();
         if (PaymentTypes.Any()) SelPayment = PaymentTypes.First().TypeName;
+        Rules = await InvoiceSvc.GetOutsourceRulesAsync();
     }
 
     async Task OnBarcodeInput(ChangeEventArgs e)
@@ -370,18 +402,38 @@
         if (!Cart.Any()) { Msg="Cart is empty."; IsErr=true; return; }
         if (!IsWalkIn && SelCustomer==null) { Msg="Please select a customer."; IsErr=true; return; }
         if (RequiresDelivery && !DeliveryDate.HasValue) { Msg="Delivery Date is required for this order."; IsErr=true; return; }
-        if (RequiresDelivery && string.IsNullOrWhiteSpace(BookNo)) { Msg="Order Book No. is required for stitching orders."; IsErr=true; return; }
+        if (RequiresInHouseBookNo && string.IsNullOrWhiteSpace(BookNo)) { Msg="Order Book No. is required for stitching orders."; IsErr=true; return; }
+        var missingOs = Cart.Where(c => IsOutsourced(c) && string.IsNullOrWhiteSpace(c.OutsourceBookNo)).Select(c => c.Name).ToList();
+        if (missingOs.Any()) { Msg=$"O/S Book No. is required for: {string.Join(", ", missingOs)}."; IsErr=true; return; }
+        if (Cart.Any(c => IsOutsourced(c) && c.OutsourceBookNo!.Trim().Length > 30)) { Msg="O/S Book No. can be at most 30 characters."; IsErr=true; return; }
+
+        // A number already used in this branch is allowed, but only after the cashier has seen
+        // the warning: the first press stops with it, pressing again with the same numbers continues.
         BookNoWarning = "";
-        if (RequiresDelivery && !string.IsNullOrWhiteSpace(BookNo))
+        var duplicates = new List<string>();
+        if (RequiresInHouseBookNo && await OrderSvc.IsBookNoDuplicateAsync(BookNo.Trim()))
         {
-            if (await OrderSvc.IsBookNoDuplicateAsync(BookNo.Trim()))
-                BookNoWarning = $"Warning: Book No. '{BookNo.Trim()}' already exists in this branch.";
+            duplicates.Add($"Book No. '{BookNo.Trim()}'");
+            BookNoWarning = $"Warning: Book No. '{BookNo.Trim()}' already exists in this branch.";
         }
-        var cartItems = Cart.Select(x => new CartItem { ProId=x.ProId,Name=x.Name,Price=x.Price,Cost=x.Cost,Quantity=x.Quantity,Notes=x.Notes,Category=x.Category,GarmentType=x.GarmentType }).ToList();
+        foreach (var osNo in Cart.Where(IsOutsourced).Select(c => c.OutsourceBookNo!.Trim()).Distinct(StringComparer.OrdinalIgnoreCase))
+            if (await OrderSvc.IsOutsourceBookNoDuplicateAsync(osNo))
+                duplicates.Add($"O/S Book No. '{osNo}'");
+        var duplicateKey = string.Join("|", duplicates);
+        if (duplicates.Any() && duplicateKey != _confirmedDuplicates)
+        {
+            _confirmedDuplicates = duplicateKey;
+            Msg = $"{string.Join(" and ", duplicates)} already used in this branch. Check the number, or press Complete Sale again to continue.";
+            IsErr = true;
+            return;
+        }
+
+        var cartItems = Cart.Select(x => new CartItem { ProId=x.ProId,Name=x.Name,Price=x.Price,Cost=x.Cost,Quantity=x.Quantity,Notes=x.Notes,Category=x.Category,GarmentType=x.GarmentType,
+                                                        OutsourceBookNo = IsOutsourced(x) ? x.OutsourceBookNo?.Trim() : null }).ToList();
         var inv = new Invoice { CustomerId=IsWalkIn?null:SelCustomer?.CustomerId, CustomerName=IsWalkIn?"Walk-In Customer":SelCustomer?.CustomerName??"", OutletId=SelOutletId>0?SelOutletId:null, IsDoorstep=IsDoorstep, PaymentType=SelPayment, DiscountPct=DiscountPct, DiscountAmount=DiscountAmt, AmountPayed=AmountPaid, TrialDate=HasTrial?TrialDate:null, InvoiceNotes=InvoiceNotes };
         try
         {
-            var newId = await InvoiceSvc.InsertAsync(inv, cartItems, DeliveryDate, RequiresDelivery ? BookNo.Trim() : null);
+            var newId = await InvoiceSvc.InsertAsync(inv, cartItems, DeliveryDate, RequiresInHouseBookNo ? BookNo.Trim() : null);
             Msg = $"✓ Sale #{newId} done! Total: Rs.{Total:N2}  " + (Balance<=0?$"Change: Rs.{Math.Abs(Balance):N2}":$"Balance Due: Rs.{Balance:N2}");
             IsErr = false; 
             
@@ -445,7 +497,7 @@
     void ClearAll()
     {
         Cart.Clear(); SearchTxt=""; BarcodeInput=""; BarcodeMsg=""; CustSearch=""; SelCustomer=null; LastScanned=null;
-        IsWalkIn=true; HasTrial=false; IsDoorstep=false; InvoiceNotes=""; DeliveryDate=null; BookNo=""; BookNoWarning="";
+        IsWalkIn=true; HasTrial=false; IsDoorstep=false; InvoiceNotes=""; DeliveryDate=null; BookNo=""; BookNoWarning=""; _confirmedDuplicates="";
         SelPayment=PaymentTypes.FirstOrDefault()?.TypeName??"Cash"; AmountPaid=0; DiscountPct=0; DiscountAmt=0; DiscountMode="pct"; CustomerDue=0; SelOutletId=0;
     }
 
