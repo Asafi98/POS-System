@@ -151,8 +151,9 @@ public static class TailoringItems
         NamePattern.IsMatch(name ?? "");
 }
 
-// Which sold items go to the factory's Outsourcing page: a listed garment type, or an item
-// name exactly matching a listed article name (case-insensitive). Mirrors the Factory app.
+// Which sold items go to the factory's Outsourcing page: a listed garment type or exact name, or a
+// stitching/OTM item for an outsourced garment in any spelling. In-house words win, so "Coat Collar
+// Shirt" stays in-house. Keep the patterns in step with OutsourceMatchSql in the Factory app.
 public class OutsourceRules
 {
     public HashSet<string> GarmentTypes { get; init; } = new(StringComparer.OrdinalIgnoreCase);
@@ -160,7 +161,13 @@ public class OutsourceRules
 
     public bool Matches(string? name, string? garmentType) =>
         (!string.IsNullOrWhiteSpace(garmentType) && GarmentTypes.Contains(garmentType.Trim())) ||
-        (!string.IsNullOrWhiteSpace(name) && ArticleNames.Contains(name.Trim()));
+        (!string.IsNullOrWhiteSpace(name) && ArticleNames.Contains(name.Trim())) ||
+        IsOutsourcedGarment((name ?? "").ToLowerInvariant());
+
+    static bool IsOutsourcedGarment(string n) =>
+        System.Text.RegularExpressions.Regex.IsMatch(n, @"^ *([0-9]{4,6} +)?(otm|order to make|make to order|stitching)([^a-z]|$)|(^|[^a-z])stitch(ing)? *$") &&
+        !System.Text.RegularExpressions.Regex.IsMatch(n, @"(^|[^a-z])(kameez|qameez|shalwar|shirts?|kurta|kurti|jubba|ladies|lady|pajama|night suit|kids?|co-?[oa]rd|courd)([^a-z]|$)") &&
+        System.Text.RegularExpressions.Regex.IsMatch(n, @"(^|[^a-z])(pants?|trousers?|coats?|blazers?|jackets?|sherwanis?|wais?t? ?coats?|(2|3|two|three)[)]?[ -]*(pcs?|pieces?))([^a-z]|$)");
 }
 
 public class Invoice
