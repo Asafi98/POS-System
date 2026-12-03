@@ -76,6 +76,15 @@
                                                    @bind="it.OutsourceBookNo" @bind:event="oninput" />
                                         </div>
                                     }
+                                    else if (IsInHouse(it))
+                                    {
+                                        <div style="display:flex;align-items:center;gap:6px;margin-top:4px">
+                                            <span class="badge badge-info" style="font-size:10px">In-house</span>
+                                            <input class="form-control" style="width:130px;padding:3px 6px;font-size:12px;border-color:@(string.IsNullOrWhiteSpace(BookNo) ? "var(--gold)" : "var(--border2)")"
+                                                   maxlength="30" placeholder="Book No. *" title="In-house sizing book number (one per order)"
+                                                   @bind="BookNo" @bind:event="oninput" />
+                                        </div>
+                                    }
                                 </td>
                                 <td style="font-size:11px;color:var(--ink-faint);font-family:monospace">@(it.Barcode ?? "—")</td>
                                 <td>
@@ -140,7 +149,7 @@
             {
                 <div class="form-group">
                     <label style="color:var(--gold)">Order Book No. *</label>
-                    <input class="form-control" placeholder="Enter book number..." @bind="BookNo" />
+                    <input class="form-control" placeholder="Enter book number..." maxlength="30" @bind="BookNo" @bind:event="oninput" />
                     @if (!string.IsNullOrEmpty(BookNoWarning))
                     {
                         <div style="font-size:11px;color:var(--rust);margin-top:3px">@BookNoWarning</div>
@@ -159,7 +168,7 @@
                     <label style="color:var(--gold)">Delivery Date *</label>
                     <input type="date" class="form-control" value="@(DeliveryDate?.ToString("yyyy-MM-dd"))"
                            @onchange="e => DeliveryDate = DateTime.TryParse(e.Value?.ToString(), out var d) ? d : (DateTime?)null" />
-                    <div style="font-size:11px;color:var(--ink-faint);margin-top:3px">Required — this order includes an Unstitched or outsourced item, or a trial.</div>
+                    <div style="font-size:11px;color:var(--ink-faint);margin-top:3px">Required — this order includes a stitching / OTM item or a trial.</div>
                 </div>
             }
             <div class="form-group"><label>Notes (optional)</label><textarea class="form-control" rows="2" @bind="InvoiceNotes" placeholder="Special instructions..."></textarea></div>
@@ -272,13 +281,11 @@
 
     bool IsOutsourced(PosCartItem c) => Rules.Matches(c.Name, c.GarmentType);
 
-    static bool IsOrderCategory(PosCartItem c) =>
-        string.Equals(c.Category, "Unstitched", StringComparison.OrdinalIgnoreCase) ||
-        string.Equals(c.Category, "Services", StringComparison.OrdinalIgnoreCase);
+    bool IsInHouse(PosCartItem c) => !IsOutsourced(c) && TailoringItems.Matches(c.Name, c.Category);
 
     // The in-house sizing book is needed unless every order item in the cart is outsourced.
     bool RequiresInHouseBookNo => RequiresDelivery &&
-        (Cart.Any(c => !IsOutsourced(c) && IsOrderCategory(c)) || !Cart.Any(IsOutsourced));
+        (Cart.Any(IsInHouse) || !Cart.Any(IsOutsourced));
 
     List<PosCartItem> Cart = new();
     List<Product> SearchResults = new();
@@ -304,8 +311,8 @@
     decimal CartProfit => Cart.Sum(x => x.Profit) - DiscountAmt;
 
     // Delivery Date is mandatory whenever this sale will create an Order —
-    // i.e. it includes an "Unstitched" item, or a trial date was set.
-    bool RequiresDelivery => HasTrial || Cart.Any(c => string.Equals(c.Category, "Unstitched", StringComparison.OrdinalIgnoreCase)) || Cart.Any(IsOutsourced);
+    // i.e. it includes a stitching / OTM item, or a trial date was set.
+    bool RequiresDelivery => HasTrial || Cart.Any(c => IsInHouse(c) || IsOutsourced(c));
 
     void ToggleDiscountMode()
     {

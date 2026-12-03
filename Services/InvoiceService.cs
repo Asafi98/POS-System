@@ -289,12 +289,11 @@ public class InvoiceService
 
             var rules = await LoadOutsourceRulesAsync(conn, tx);
 
-            // An Order is created whenever the cart has an "Unstitched" item (a stitching/tailoring
-            // job), an outsourced item (whatever its category), or a trial date was set.
+            // An Order is created whenever the cart has a tailoring item (by category or name),
+            // an outsourced item, or a trial date was set.
             // Delivery Date is required by the caller in that case.
             bool hasOrderItem = cartItems.Any(c =>
-                string.Equals(c.Category, "Unstitched", StringComparison.OrdinalIgnoreCase) ||
-                string.Equals(c.Category, "Services", StringComparison.OrdinalIgnoreCase) ||
+                TailoringItems.Matches(c.Name, c.Category) ||
                 rules.Matches(c.Name, c.GarmentType));
 
             if (inv.TrialDate.HasValue || hasOrderItem)

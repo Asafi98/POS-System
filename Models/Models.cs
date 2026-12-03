@@ -136,6 +136,21 @@ public class CartItem
     public decimal Profit => (Price - Cost) * Quantity;
 }
 
+// Tailoring work, recognised by category or by name, in both the new format
+// ("OTM - Shirt") and the older ones ("order to make shirt", "Ladies Suit Stitching").
+// A bare "Stitch" mid-name is ready-made stock ("Suit Grey DB Stitch (M)"), so it must lead or end.
+public static class TailoringItems
+{
+    static readonly System.Text.RegularExpressions.Regex NamePattern = new(
+        @"^\s*(\d{4,6}\s+)?(otm|order to make|make to order|stitching)\b|\bstitch(ing)?\s*$",
+        System.Text.RegularExpressions.RegexOptions.IgnoreCase | System.Text.RegularExpressions.RegexOptions.Compiled);
+
+    public static bool Matches(string? name, string? category) =>
+        string.Equals(category, "Unstitched", StringComparison.OrdinalIgnoreCase) ||
+        string.Equals(category, "Services", StringComparison.OrdinalIgnoreCase) ||
+        NamePattern.IsMatch(name ?? "");
+}
+
 // Which sold items go to the factory's Outsourcing page: a listed garment type, or an item
 // name exactly matching a listed article name (case-insensitive). Mirrors the Factory app.
 public class OutsourceRules
@@ -214,8 +229,7 @@ public class Order
             : "—";
 
     public bool HasUnstitched =>
-        Items.Any(i => string.Equals(i.ProCat, "Unstitched", StringComparison.OrdinalIgnoreCase)
-                    || string.Equals(i.ProCat, "Services", StringComparison.OrdinalIgnoreCase));
+        Items.Any(i => i.IsOutsourced || TailoringItems.Matches(i.ProductName, i.ProCat));
 
     // Computed order-level status from per-item statuses
     public string ComputedStatus
