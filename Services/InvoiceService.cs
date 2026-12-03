@@ -276,15 +276,7 @@ public class InvoiceService
                         Notes    = item.Notes ?? (object)DBNull.Value
                     }, tx);
 
-                // Deduct sold quantity from stock for this outlet (only when both are known)
-                if (item.ProId.HasValue && inv.OutletId.HasValue)
-                {
-                    await conn.ExecuteAsync(@"
-                        UPDATE stocks
-                        SET quantity_sold = quantity_sold + @qty, last_updated = NOW()
-                        WHERE pro_id = @pid AND outlet_id = @oid",
-                        new { qty = item.Quantity, pid = item.ProId.Value, oid = inv.OutletId.Value }, tx);
-                }
+                // Stock is deducted by the DB trigger trg_stock_update_on_sale; doing it here too counts it twice.
             }
 
             var rules = await LoadOutsourceRulesAsync(conn, tx);
