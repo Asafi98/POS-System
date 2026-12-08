@@ -26,6 +26,8 @@
                 @foreach (var o in Outlets) { <option value="@o.OutletName">@o.OutletName</option> }
             </select>
             <button class="btn-print" @onclick='() => JS.InvokeVoidAsync("printElement","stockPrintArea")'>Print</button>
+            <button class="btn btn-ghost" disabled="@_busy" title="Sets every item's sold quantity from the bills of this branch"
+                    @onclick="RecountSold">Recount sold from bills</button>
         </div>
     </div>
     <div class="card" id="stockPrintArea">
@@ -181,7 +183,25 @@
     Product? SelAddProduct;
     int Tab, AddOutletId, AddQty = 1, AddReorder = 5;
     string Search = "", OutletFilter = "", Msg = "", AddSearch = "";
-    bool IsErr;
+    bool IsErr, _busy;
+
+    async Task RecountSold()
+    {
+        if (_busy) return;
+        _busy = true;
+        try
+        {
+            var changed = await StockSvc.RecountSoldFromBillsAsync();
+            AllStock = (await StockSvc.GetAllAsync()).Select(Map).ToList();
+            LowStockList = (await StockSvc.GetLowStockAsync()).Select(Map).ToList();
+            FilterStock();
+            Msg = changed == 0 ? "Sold quantities already match the bills." : $"Sold quantity corrected for {changed} item(s).";
+            IsErr = false;
+        }
+        catch (Exception ex) { Msg = $"Could not recount: {ex.Message}"; IsErr = true; }
+        finally { _busy = false; }
+    }
+
     protected override async Task OnInitializedAsync()
     {
         Outlets = await LookupSvc.GetOutletsAsync();

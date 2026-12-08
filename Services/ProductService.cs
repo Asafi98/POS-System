@@ -137,6 +137,25 @@ public class StockService
         return r.ToList();
     }
 
+    // Sold = this outlet's bills that are not cancelled, minus refunds. Fixes the double counting
+    // from before the sale code stopped adding on top of trg_stock_update_on_sale.
+    public async Task<int> RecountSoldFromBillsAsync()
+    {
+        using var conn = _db.CreateConnection();
+        return await conn.ExecuteAsync(@"
+            UPDATE stocks s
+            LEFT JOIN (
+              SELECT ii.pro_id, i.outlet_id,
+                     SUM(ii.quantity - IFNULL((SELECT SUM(ri.quantity) FROM refund_items ri WHERE ri.item_id = ii.item_id), 0)) AS qty
+              FROM invoice_items ii
+              JOIN invoices i ON i.invoice_id = ii.invoice_id
+              WHERE i.is_void = 0 AND ii.pro_id IS NOT NULL AND i.outlet_id IS NOT NULL
+              GROUP BY ii.pro_id, i.outlet_id
+            ) r ON r.pro_id = s.pro_id AND r.outlet_id = s.outlet_id
+            SET s.quantity_sold = GREATEST(0, IFNULL(r.qty, 0)), s.last_updated = NOW()
+            WHERE s.outlet_id IS NOT NULL AND s.quantity_sold <> GREATEST(0, IFNULL(r.qty, 0))");
+    }
+
     public async Task AddStockAsync(int proId, int outletId, int qty, int reorderLevel)
     {
         using var conn = _db.CreateConnection();

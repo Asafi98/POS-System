@@ -138,17 +138,17 @@ public class CartItem
 
 // Tailoring work, recognised by category or by name, in both the new format
 // ("OTM - Shirt") and the older ones ("order to make shirt", "Ladies Suit Stitching").
-// A bare "Stitch" mid-name is ready-made stock ("Suit Grey DB Stitch (M)"), so it must lead or end.
+// "Stitch" mid-name is ready-made stock ("Suit Grey DB Stitch (M)"), so it only counts at the end.
 public static class TailoringItems
 {
     static readonly System.Text.RegularExpressions.Regex NamePattern = new(
-        @"^\s*(\d{4,6}\s+)?(otm|order to make|make to order|stitching)\b|\bstitch(ing)?\s*$",
+        @"(^|[^a-z])(otm|order to make|make to order|stit{0,1}ching)([^a-z]|$)|(^|[^a-z])stitch *$",
         System.Text.RegularExpressions.RegexOptions.IgnoreCase | System.Text.RegularExpressions.RegexOptions.Compiled);
 
     public static bool Matches(string? name, string? category) =>
         string.Equals(category, "Unstitched", StringComparison.OrdinalIgnoreCase) ||
         string.Equals(category, "Services", StringComparison.OrdinalIgnoreCase) ||
-        NamePattern.IsMatch(name ?? "");
+        (NamePattern.IsMatch(name ?? "") && !(name ?? "").Contains("shoe", StringComparison.OrdinalIgnoreCase));
 }
 
 // Which sold items go to the factory's Outsourcing page: a listed garment type or exact name, or a
@@ -165,9 +165,9 @@ public class OutsourceRules
         IsOutsourcedGarment((name ?? "").ToLowerInvariant());
 
     static bool IsOutsourcedGarment(string n) =>
-        System.Text.RegularExpressions.Regex.IsMatch(n, @"^ *([0-9]{4,6} +)?(otm|order to make|make to order|stitching)([^a-z]|$)|(^|[^a-z])stitch(ing)? *$") &&
+        System.Text.RegularExpressions.Regex.IsMatch(n, @"(^|[^a-z])(otm|order to make|make to order|stit{0,1}ching)([^a-z]|$)|(^|[^a-z])stitch *$") &&
         !System.Text.RegularExpressions.Regex.IsMatch(n, @"(^|[^a-z])(kameez|qameez|shalwar|shirts?|kurta|kurti|jubba|ladies|lady|pajama|night suit|kids?|co-?[oa]rd|courd)([^a-z]|$)") &&
-        System.Text.RegularExpressions.Regex.IsMatch(n, @"(^|[^a-z])(pants?|trousers?|coats?|blazers?|jackets?|sherwanis?|wais?t? ?coats?|(2|3|two|three)[)]?[ -]*(pcs?|pieces?))([^a-z]|$)");
+        System.Text.RegularExpressions.Regex.IsMatch(n, @"(^|[^a-z])(p[ae]nts?|trousers?|coats?|blazers?|jackets?|sherwanis?|wais?t? ?coats?|(2|3|two|three)[)]?[ -]*(pcs?|pieces?))([^a-z]|$)");
 }
 
 public class Invoice
